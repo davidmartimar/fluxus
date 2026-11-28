@@ -69,6 +69,9 @@ except ValueError:
     MAX_RECORDING_SECONDS = 120
 # The record button counts down during the last seconds before the limit.
 RECORDING_WARN_SECONDS = 10
+# Give up (and tell the user) if the mic hasn't opened after this long. Opening can
+# hang indefinitely when the Windows Audio service is stopped.
+MIC_OPEN_TIMEOUT_SECONDS = 5.0
 
 # --- UI ---
 HOTKEY = os.getenv("FLUXUS_HOTKEY", "ctrl+shift+space")

@@ -66,6 +66,20 @@ def show_error(title: str, message: str) -> None:
         ctypes.windll.user32.MessageBoxW(None, message, title, 0x10)  # MB_ICONERROR
 
 
+def hard_exit(code: int) -> None:
+    """Flush output and end the process immediately, without waiting for
+    lingering threads. Preferences are already saved synchronously on change."""
+    import os
+
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if stream is not None:
+                stream.flush()
+        except Exception:
+            pass
+    os._exit(code)
+
+
 def report_fatal(exc: BaseException) -> None:
     traceback.print_exception(exc)
     show_error(

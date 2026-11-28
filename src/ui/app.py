@@ -31,9 +31,10 @@ External layers (audio, STT, etc.) wire in via the callback properties:
 
 from __future__ import annotations
 
+import queue
+import threading
 import time
 import tkinter as tk
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -123,7 +124,7 @@ class App(ctk.CTk):
         self._drag_dy = 0
         self._dragged = False
         # Single worker → record start/stop callbacks always run in click order.
-        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="fluxus-pipeline")
+        self._worker = _SerialWorker("fluxus-pipeline")
         self._device_labels: dict[str, int] = {}
         self._current_transcript: str = ""
         # Plain bool (not a Tk var) so the pipeline thread can read it safely.
@@ -291,7 +292,7 @@ class App(ctk.CTk):
 
         self._mic_btn = ctk.CTkButton(
             self._mic_frame,
-            text="🎤 (sin micrófono) ▾",
+            text="🎤 Buscando micrófonos… ▾",
             fg_color="transparent",
             hover_color=_CLR_SURFACE,
             text_color=_CLR_SUBTEXT,
@@ -517,7 +518,7 @@ class App(ctk.CTk):
             if self._state == _PROCESSING:
                 self._set_state(_IDLE)
             return
-        self._worker.submit(self._run_callback, callback)
+        self._worker.submit(lambda: self._run_callback(callback))
 
     def _run_callback(self, callback: Callable[[], None]) -> None:
         # Safety net: an uncaught error in the pipeline must never leave the UI stuck.
@@ -854,6 +855,10 @@ class App(ctk.CTk):
 
     # ── Public API ────────────────────────────────────────────────────────────
 
+    def call_soon(self, fn: Callable[[], None]) -> None:
+        """Run `fn` on the UI thread (thread-safe; ignored once the window is closed)."""
+        self._post(fn)
+
     def _post(self, fn: Callable[[], None]) -> None:
         """Run `fn` on the Tk main thread. Safe to call from any thread, including
         after the window was closed (e.g. the model warm-up finishing late):
@@ -930,7 +935,7 @@ class App(ctk.CTk):
             keyboard.unhook_all_hotkeys()
         except Exception:
             pass
-        self._worker.shutdown(wait=False, cancel_futures=True)
+        self._worker.shutdown()
         # Cancel pending after() callbacks (ours and CustomTkinter's) so they don't
         # fire against destroyed widgets and print "invalid command name" errors.
         # Cancel at the Tcl level only: tkinter's after_cancel() also deletes the
@@ -952,3 +957,39 @@ def _fmt_time(seconds: float) -> str:
     """0:07, 1:52 …"""
     total = max(0, int(seconds))
     return f"{total // 60}:{total % 60:02d}"
+
+
+class _SerialWorker:
+    """Runs submitted jobs one at a time, in order, on a single *daemon* thread.
+
+    Replaces ThreadPoolExecutor, whose worker threads are non-daemon and joined at
+    interpreter exit: a job stuck in native code (e.g. PortAudio waiting on a dead
+    Windows Audio service) then kept the process alive after the window closed.
+    """
+
+    def __init__(self, name: str) -> None:
+        self._jobs: "queue.Queue[Optional[Callable[[], None]]]" = queue.Queue()
+        self._closed = False
+        self._thread = threading.Thread(target=self._loop, name=name, daemon=True)
+        self._thread.start()
+
+    def submit(self, job: Callable[[], None]) -> None:
+        if not self._closed:
+            self._jobs.put(job)
+
+    def shutdown(self) -> None:
+        """Drop pending jobs and stop after the current one (never blocks)."""
+        self._closed = True
+        try:
+            while True:
+                self._jobs.get_nowait()
+        except queue.Empty:
+            pass
+        self._jobs.put(None)
+
+    def _loop(self) -> None:
+        while True:
+            job = self._jobs.get()
+            if job is None:
+                return
+            job()

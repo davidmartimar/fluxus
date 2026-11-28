@@ -12,6 +12,7 @@ destroyed, and the exception is re-raised to pytest after the loop ends.
 
 from __future__ import annotations
 
+import threading
 import time
 import types
 from typing import Callable, Generator
@@ -68,10 +69,16 @@ class FakeRecorder:
 
     instances: list["FakeRecorder"] = []
 
-    def __init__(self, device=None, fail_start: bool = False, start_delay: float = 0.0) -> None:
+    def __init__(self, device=None, fail_start: bool = False, start_delay: float = 0.0,
+                 hang: "threading.Event | None" = None) -> None:
         self.device = device
         self.fail_start = fail_start
         self.start_delay = start_delay
+        # If given, start() blocks until the event is set — like PortAudio when the
+        # Windows Audio service is stopped.
+        self.hang = hang
+        self.start_calls = 0
+        self.stop_calls = 0
         self._rec = False
         FakeRecorder.instances.append(self)
 
@@ -91,7 +98,10 @@ class FakeRecorder:
         return time.monotonic() - self._started if self._rec else 0.0
 
     def start(self) -> None:
+        self.start_calls += 1
         time.sleep(self.start_delay)
+        if self.hang is not None:
+            self.hang.wait()
         if self.fail_start:
             raise RuntimeError("PortAudio: device unavailable")
         self._started = time.monotonic()
@@ -101,6 +111,7 @@ class FakeRecorder:
         if not self._rec:
             raise RuntimeError("Recorder is not currently recording.")
         self._rec = False
+        self.stop_calls += 1
         return AudioData(np.full(16000, 0.1, dtype=np.float32), 16000)
 
 

@@ -156,6 +156,34 @@ def test_close_exits_mainloop_with_pending_timers(app):
     run_scenario(app, scenario(), timeout=5)   # returns only if mainloop exited
 
 
+def test_serial_worker_runs_in_order_on_a_daemon_thread():
+    import threading
+
+    w = app_mod._SerialWorker("t")
+    assert w._thread.daemon                      # never keeps the process alive
+    out, done = [], threading.Event()
+    for i in range(5):
+        w.submit(lambda i=i: out.append(i))
+    w.submit(done.set)
+    assert done.wait(2) and out == [0, 1, 2, 3, 4]
+
+
+def test_serial_worker_shutdown_drops_pending_and_never_blocks():
+    import threading
+    import time
+
+    w = app_mod._SerialWorker("t")
+    gate, ran = threading.Event(), []
+    w.submit(gate.wait)                          # current job: stuck
+    w.submit(lambda: ran.append("late"))
+    t = time.monotonic()
+    w.shutdown()
+    assert time.monotonic() - t < 0.5
+    w.submit(lambda: ran.append("after"))        # ignored after shutdown
+    gate.set(); time.sleep(0.2)
+    assert ran == []
+
+
 # ── Hotkey, drag, paste switch ───────────────────────────────────────────────
 
 def test_hotkey_registered_and_released(fake_keyboard, monkeypatch):

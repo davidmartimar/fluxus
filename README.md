@@ -115,6 +115,14 @@ Choices you make in the widget (microphone, CPU/GPU, *Pegar*, compact mode, wind
 
 ---
 
+## Troubleshooting
+
+**"El micrófono no responde" / "El audio de Windows no responde", or your mic is missing from the list.**
+Windows' audio service is stopped or stuck; every app that opens a mic is affected, not just FLUXUS. A quick sign: only *WDM-KS* devices are listed. Reboot, or in an **administrator** PowerShell run `Restart-Service Audiosrv -Force`. Check with Windows' Voice Recorder that recording works again.
+
+**"FLUXUS ya está abierto" but no window is visible.**
+Another FLUXUS process is still running. Close it from Task Manager (`python.exe main.py` or `FLUXUS.exe`). Since #15 a closed window always ends its process, so this should no longer happen.
+
 ## Architecture
 
 ```

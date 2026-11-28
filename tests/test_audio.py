@@ -64,10 +64,26 @@ class FakeStream:
 
 @pytest.fixture
 def fake_sd(monkeypatch):
+    import types
+
     FakeStream.fail_on_start = False
     FakeStream.last = None
-    monkeypatch.setattr(rec_mod.sd, "InputStream", FakeStream)
+    monkeypatch.setattr(rec_mod, "_sd", lambda: types.SimpleNamespace(InputStream=FakeStream))
     return FakeStream
+
+
+def test_importing_fluxus_does_not_initialise_portaudio():
+    """sounddevice's import initialises PortAudio, which can hang when Windows
+    audio is broken; FLUXUS must be able to start (and show why) regardless."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    code = "import sys; import main, src.audio; print('sounddevice' in sys.modules)"
+    out = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True,
+                         text=True, timeout=60)
+    assert out.stdout.strip() == "False", out.stderr
 
 
 def test_records_chunks_in_order(fake_sd):
