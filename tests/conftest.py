@@ -1,0 +1,96 @@
+"""
+Shared fixtures. Every test runs isolated from the real machine:
+  - `keyboard` is replaced by a fake: no global hotkeys, no real keystrokes.
+  - `pyperclip` is replaced by a fake: the user's clipboard is never touched.
+  - Preferences are written to a temp dir, never to %LOCALAPPDATA%\\FLUXUS.
+"""
+
+from __future__ import annotations
+
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+
+class FakeKeyboard(types.ModuleType):
+    def __init__(self) -> None:
+        super().__init__("keyboard")
+        self.hotkeys: list[str] = []
+        self.sent: list[str] = []
+        self.held: set[str] = set()
+
+    def add_hotkey(self, combo, callback, *a, **kw):
+        self.hotkeys.append(combo)
+
+    def unhook_all_hotkeys(self):
+        self.hotkeys.clear()
+
+    def is_pressed(self, key):
+        return key in self.held
+
+    def send(self, combo):
+        self.sent.append(combo)
+
+
+class FakeClipboard(types.ModuleType):
+    def __init__(self) -> None:
+        super().__init__("pyperclip")
+        self.text = ""
+
+    def copy(self, text):
+        self.text = text
+
+    def paste(self):
+        return self.text
+
+
+@pytest.fixture(autouse=True)
+def fake_keyboard(monkeypatch) -> FakeKeyboard:
+    kb = FakeKeyboard()
+    monkeypatch.setitem(sys.modules, "keyboard", kb)
+    return kb
+
+
+@pytest.fixture(autouse=True)
+def fake_clipboard(monkeypatch) -> FakeClipboard:
+    clip = FakeClipboard()
+    monkeypatch.setitem(sys.modules, "pyperclip", clip)
+    return clip
+
+
+@pytest.fixture(autouse=True)
+def data_dir(monkeypatch, tmp_path) -> Path:
+    from config import settings
+
+    d = tmp_path / "FLUXUS"
+    monkeypatch.setattr(settings, "DATA_DIR", d)
+    return d
+
+
+def _tk_available() -> bool:
+    try:
+        import tkinter
+
+        root = tkinter.Tk()
+        root.destroy()
+        return True
+    except Exception:
+        return False
+
+
+_TK = _tk_available()
+
+
+def pytest_collection_modifyitems(config, items):
+    if _TK:
+        return
+    skip = pytest.mark.skip(reason="no display / Tk unavailable")
+    for item in items:
+        if "gui" in item.keywords:
+            item.add_marker(skip)

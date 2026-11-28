@@ -1,5 +1,7 @@
 # フ FLUXUS
 
+[![Tests](https://github.com/davidmartimar/fluxus/actions/workflows/tests.yml/badge.svg)](https://github.com/davidmartimar/fluxus/actions/workflows/tests.yml)
+
 A privacy-oriented, minimalist desktop widget for voice-to-text transcription with optional AI refinement.
 
 Press a hotkey → speak → text is transcribed and copied to your clipboard, ready to paste anywhere.
@@ -52,6 +54,16 @@ python main.py
 ```
 
 ---
+
+## Running the tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest                 # full suite, ~20 s (briefly opens test windows)
+python -m pytest -m "not gui"    # unit tests only
+```
+
+Tests never touch your real clipboard, global hotkeys or saved preferences, and never send real keystrokes.
 
 ## Building the .exe
 
