@@ -187,6 +187,12 @@ def test_window_appears_even_if_listing_mics_hangs(env, monkeypatch):
         assert "Buscando micrófonos" in app._mic_btn.cget("text")
         yield 0.5
         assert "El audio de Windows no responde" in status(app)
+        # The reason stays in the picker (the status message fades), and the picker
+        # explains instead of opening an empty list.
+        assert "Audio de Windows no responde" in app._mic_btn.cget("text")
+        app._expand_mic_picker(); yield 0.05
+        assert not app._mic_combo.winfo_ismapped() and app._mic_btn.winfo_ismapped()
+        assert status(app) == "Reinicia el PC o el servicio Audio"
         # Recording is still possible with the system default mic.
         app._toggle_record(); yield 0.2
         assert app._state == "recording" and recorder().device is None
@@ -205,6 +211,23 @@ def test_mic_list_arrives_after_startup(env):
         assert "Mic A" in app._mic_btn.cget("text")
         assert recorder().device == 0
         assert "no responde" not in status(app)
+        app._expand_mic_picker(); yield 0.05            # with mics, the list opens
+        assert app._mic_combo.winfo_ismapped()
+        assert app._mic_combo.cget("values") == ["Mic A", "Mic B"]
+
+    env.run(scenario)
+
+
+def test_no_mics_at_all_is_explained(env, monkeypatch):
+    monkeypatch.setattr(audio_mod, "list_input_devices", lambda: [])
+    monkeypatch.setattr(audio_mod, "default_input_device", lambda: None)
+
+    def scenario(app):
+        yield 0.3
+        assert app._mic_btn.cget("text") == "🎤 (sin micrófono)"
+        app._expand_mic_picker(); yield 0.05
+        assert not app._mic_combo.winfo_ismapped()
+        assert status(app) == "No se encontró ningún micrófono"
 
     env.run(scenario)
 

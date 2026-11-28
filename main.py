@@ -14,7 +14,8 @@ runtime.setup_logging()
 
 _MIN_AUDIO_SECONDS = 0.3
 _MIC_NOT_RESPONDING = "El micrófono no responde (¿servicio Audio de Windows detenido?)"
-_AUDIO_NOT_RESPONDING = "El audio de Windows no responde: reinicia el PC o el servicio Audio"
+_AUDIO_NOT_RESPONDING = "El audio de Windows no responde"
+_AUDIO_FIX_HINT = "Reinicia el PC o el servicio Audio"
 
 
 def main() -> None:
@@ -66,6 +67,9 @@ def main() -> None:
     def warn_if_audio_stuck() -> None:
         if not mics_found.wait(settings.MIC_OPEN_TIMEOUT_SECONDS):
             app.notify_error(_AUDIO_NOT_RESPONDING)
+            # Keep it visible in the mic picker; the status message fades after a while.
+            app.call_soon(lambda: mics_found.is_set() or app.set_mic_unavailable(
+                "Audio de Windows no responde", hint=_AUDIO_FIX_HINT))
 
     threading.Thread(target=find_mics, name="fluxus-find-mics", daemon=True).start()
     threading.Thread(target=warn_if_audio_stuck, name="fluxus-audio-watchdog", daemon=True).start()

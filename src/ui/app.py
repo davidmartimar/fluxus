@@ -126,6 +126,8 @@ class App(ctk.CTk):
         # Single worker → record start/stop callbacks always run in click order.
         self._worker = _SerialWorker("fluxus-pipeline")
         self._device_labels: dict[str, int] = {}
+        # Why there is no mic to pick (shown in the picker); None = mics available.
+        self._mic_problem: Optional[str] = "Buscando micrófonos…"
         self._current_transcript: str = ""
         # Plain bool (not a Tk var) so the pipeline thread can read it safely.
         self._auto_paste = settings.AUTO_PASTE
@@ -397,7 +399,7 @@ class App(ctk.CTk):
             body, height=4, corner_radius=2,
             fg_color=_CLR_SURFACE, progress_color=_CLR_IDLE,
         )
-        self._level_bar.set(0)
+        self._show_level(0)
         self._level_bar.grid(row=4, column=0, sticky="ew", pady=(0, 6))
 
         # Compact mode: a single round button, shown instead of title bar + body.
@@ -546,7 +548,7 @@ class App(ctk.CTk):
     def _reset_meter(self) -> None:
         self._meter_gen += 1          # stops any running tick loop
         self._meter_level = 0.0
-        self._level_bar.set(0)
+        self._show_level(0)
         self._compact_btn.itemconfigure(self._compact_ring, state="hidden")
 
     def _probe(self) -> tuple[float, float]:
@@ -588,9 +590,15 @@ class App(ctk.CTk):
             self._record_btn.configure(text=f"■ Detener  {_fmt_time(elapsed)}")
         self.after(_METER_MS, lambda: self._meter_tick(gen))
 
+    def _show_level(self, level: float) -> None:
+        # At 0, CTkProgressBar still paints a small rounded cap: hide it by
+        # matching the track colour, so the bar is invisible when there's no sound.
+        self._level_bar.configure(progress_color=_CLR_IDLE if level > 0.01 else _CLR_SURFACE)
+        self._level_bar.set(level)
+
     def _render_meter(self) -> None:
         level = self._meter_level
-        self._level_bar.set(level)
+        self._show_level(level)
         if level < 0.05:
             self._compact_btn.itemconfigure(self._compact_ring, state="hidden")
             return
@@ -608,6 +616,8 @@ class App(ctk.CTk):
         current: Optional[int] = None,
     ) -> None:
         """Populate the mic picker. `devices` is [(index, name), ...]."""
+        self._mic_problem = None if devices else "No se encontró ningún micrófono"
+        self._mic_btn.configure(text_color=_CLR_SUBTEXT)
         self._device_labels = {}
         labels: list[str] = []
         for idx, name in devices:
@@ -630,7 +640,7 @@ class App(ctk.CTk):
             self._mic_combo.set(chosen_label)
             self._update_mic_btn_label(chosen_label)
         else:
-            self._mic_btn.configure(text="🎤 (sin micrófono) ▾")
+            self._mic_btn.configure(text="🎤 (sin micrófono)")
 
     @staticmethod
     def _unique_label(name: str, existing: list[str]) -> str:
@@ -646,7 +656,17 @@ class App(ctk.CTk):
         short = label if len(label) <= 32 else label[:31] + "…"
         self._mic_btn.configure(text=f"🎤 {short} ▾")
 
+    def set_mic_unavailable(self, reason: str, hint: Optional[str] = None) -> None:
+        """Show, persistently in the picker, why no mic can be listed (main thread).
+        Clicking the picker then shows `hint` (what to do about it) in the status."""
+        self._mic_problem = hint or reason
+        self._mic_btn.configure(text=f"🎤 {reason}", text_color=_CLR_WARN)
+
     def _expand_mic_picker(self) -> None:
+        if self._mic_problem is not None:
+            # Nothing to choose from: explain instead of opening an empty list.
+            self.set_status(self._mic_problem)
+            return
         self._mic_btn.grid_remove()
         self._mic_combo.grid()
         self._mic_combo.focus_set()
