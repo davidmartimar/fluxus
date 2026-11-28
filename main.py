@@ -3,7 +3,6 @@ FLUXUS — entry point.
 Wires together all pipeline layers and launches the UI widget.
 """
 
-import sys
 import threading
 
 from config import settings  # noqa: F401 — ensures env vars are loaded first
@@ -14,6 +13,9 @@ runtime.setup_logging()
 
 
 _MIN_AUDIO_SECONDS = 0.3
+_MIC_NOT_RESPONDING = "El micrófono no responde (¿servicio Audio de Windows detenido?)"
+_AUDIO_NOT_RESPONDING = "El audio de Windows no responde"
+_AUDIO_FIX_HINT = "Reinicia el PC o el servicio Audio"
 
 
 def main() -> None:
@@ -27,15 +29,9 @@ def main() -> None:
     prefs = Prefs()
 
     app = App()
-    devices = list_input_devices()
-    device_names = dict(devices)
-
-    # Mic: saved by name (indices change when devices are plugged/unplugged).
-    initial_device = default_input_device()
-    saved_mic = prefs.get("mic_name")
-    if saved_mic:
-        initial_device = next((i for i, n in devices if n == saved_mic), initial_device)
-    recorder = Recorder(device=initial_device)
+    # Uses the system default mic until the device list arrives (see find_mics below).
+    recorder = Recorder(device=None)
+    device_names: dict[int, str] = {}
     stt = create_engine()
 
     saved_compute = prefs.get("compute")
@@ -45,8 +41,38 @@ def main() -> None:
         except Exception as exc:
             print(f"[FLUXUS] saved compute '{saved_compute}' not applied: {exc}")
 
-    app.set_input_devices(devices, current=initial_device)
     app.set_compute_device(stt.user_choice)
+
+    # Listing mics initialises PortAudio, which can hang when Windows audio is broken.
+    # Do it off the UI thread: the window always appears, and the user is told if
+    # audio doesn't answer in time.
+    mics_found = threading.Event()
+
+    def find_mics() -> None:
+        try:
+            devices = list_input_devices()
+            current = default_input_device()
+        except Exception as exc:
+            mics_found.set()
+            app.notify_error(f"No se pudieron listar los micrófonos: {exc}")
+            return
+        saved_mic = prefs.get("mic_name")
+        if saved_mic:  # saved by name: indices change when devices are plugged/unplugged
+            current = next((i for i, n in devices if n == saved_mic), current)
+        device_names.update(devices)
+        recorder.set_device(current)
+        mics_found.set()
+        app.call_soon(lambda: app.set_input_devices(devices, current=current))
+
+    def warn_if_audio_stuck() -> None:
+        if not mics_found.wait(settings.MIC_OPEN_TIMEOUT_SECONDS):
+            app.notify_error(_AUDIO_NOT_RESPONDING)
+            # Keep it visible in the mic picker; the status message fades after a while.
+            app.call_soon(lambda: mics_found.is_set() or app.set_mic_unavailable(
+                "Audio de Windows no responde", hint=_AUDIO_FIX_HINT))
+
+    threading.Thread(target=find_mics, name="fluxus-find-mics", daemon=True).start()
+    threading.Thread(target=warn_if_audio_stuck, name="fluxus-audio-watchdog", daemon=True).start()
 
     def change_device(index: int) -> None:
         recorder.set_device(index)
@@ -103,12 +129,53 @@ def main() -> None:
     threading.Thread(target=warmup, daemon=True).start()
 
     # Both callbacks run in order on the UI's single pipeline worker.
+    # Opening the mic can block forever inside PortAudio (e.g. the Windows Audio
+    # service is stopped). The open runs on its own daemon thread with a timeout so
+    # the UI recovers; while it's still stuck, new attempts are refused instead of
+    # piling up behind it.
+    mic_open_pending = threading.Event()
+
     def on_record_start() -> None:
         paste_target[0] = focus.current_target()
-        try:
-            recorder.start()
-        except Exception as exc:
-            app.notify_error(f"Micrófono no disponible: {exc}")
+        if mic_open_pending.is_set():
+            app.notify_error(_MIC_NOT_RESPONDING)
+            app.set_idle()
+            return
+
+        error: list[Exception] = []
+        opened = threading.Event()
+        lock = threading.Lock()
+        abandoned = [False]  # set only if we stopped waiting before the open finished
+
+        def open_mic() -> None:
+            try:
+                recorder.start()
+            except Exception as exc:
+                error.append(exc)
+            finally:
+                with lock:
+                    opened.set()
+                    late = abandoned[0]
+                if late:
+                    # We already told the user it failed: discard a recording that
+                    # started too late, and allow new attempts again.
+                    if recorder.is_recording:
+                        recorder.stop().clear()
+                    mic_open_pending.clear()
+
+        mic_open_pending.set()
+        threading.Thread(target=open_mic, name="fluxus-mic-open", daemon=True).start()
+        opened.wait(settings.MIC_OPEN_TIMEOUT_SECONDS)
+        with lock:
+            if not opened.is_set():
+                abandoned[0] = True
+        if abandoned[0]:
+            app.notify_error(_MIC_NOT_RESPONDING)
+            app.set_idle()
+            return
+        mic_open_pending.clear()
+        if error:
+            app.notify_error(f"Micrófono no disponible: {error[0]}")
             app.set_idle()
 
     def on_record_stop() -> None:
@@ -153,12 +220,21 @@ def main() -> None:
     app.run()
 
 
-if __name__ == "__main__":
-    if not runtime.acquire_single_instance():
+def run(single_instance: bool = True) -> int:
+    """Start FLUXUS and return the exit code once the window is closed."""
+    if single_instance and not runtime.acquire_single_instance():
         runtime.show_error("FLUXUS", "FLUXUS ya está abierto.")
-        sys.exit(0)
+        return 0
     try:
         main()
     except Exception as exc:
         runtime.report_fatal(exc)
-        sys.exit(1)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    # Closing the window must end the process, even if a native library (PortAudio,
+    # CUDA, keyboard hooks) left a thread stuck in C code: otherwise a windowless
+    # FLUXUS lingers and the single-instance guard blocks the next launch.
+    runtime.hard_exit(run())

@@ -31,9 +31,10 @@ External layers (audio, STT, etc.) wire in via the callback properties:
 
 from __future__ import annotations
 
+import queue
+import threading
 import time
 import tkinter as tk
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -123,8 +124,10 @@ class App(ctk.CTk):
         self._drag_dy = 0
         self._dragged = False
         # Single worker → record start/stop callbacks always run in click order.
-        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="fluxus-pipeline")
+        self._worker = _SerialWorker("fluxus-pipeline")
         self._device_labels: dict[str, int] = {}
+        # Why there is no mic to pick (shown in the picker); None = mics available.
+        self._mic_problem: Optional[str] = "Buscando micrófonos…"
         self._current_transcript: str = ""
         # Plain bool (not a Tk var) so the pipeline thread can read it safely.
         self._auto_paste = settings.AUTO_PASTE
@@ -291,7 +294,7 @@ class App(ctk.CTk):
 
         self._mic_btn = ctk.CTkButton(
             self._mic_frame,
-            text="🎤 (sin micrófono) ▾",
+            text="🎤 Buscando micrófonos… ▾",
             fg_color="transparent",
             hover_color=_CLR_SURFACE,
             text_color=_CLR_SUBTEXT,
@@ -396,7 +399,7 @@ class App(ctk.CTk):
             body, height=4, corner_radius=2,
             fg_color=_CLR_SURFACE, progress_color=_CLR_IDLE,
         )
-        self._level_bar.set(0)
+        self._show_level(0)
         self._level_bar.grid(row=4, column=0, sticky="ew", pady=(0, 6))
 
         # Compact mode: a single round button, shown instead of title bar + body.
@@ -517,7 +520,7 @@ class App(ctk.CTk):
             if self._state == _PROCESSING:
                 self._set_state(_IDLE)
             return
-        self._worker.submit(self._run_callback, callback)
+        self._worker.submit(lambda: self._run_callback(callback))
 
     def _run_callback(self, callback: Callable[[], None]) -> None:
         # Safety net: an uncaught error in the pipeline must never leave the UI stuck.
@@ -545,7 +548,7 @@ class App(ctk.CTk):
     def _reset_meter(self) -> None:
         self._meter_gen += 1          # stops any running tick loop
         self._meter_level = 0.0
-        self._level_bar.set(0)
+        self._show_level(0)
         self._compact_btn.itemconfigure(self._compact_ring, state="hidden")
 
     def _probe(self) -> tuple[float, float]:
@@ -587,9 +590,15 @@ class App(ctk.CTk):
             self._record_btn.configure(text=f"■ Detener  {_fmt_time(elapsed)}")
         self.after(_METER_MS, lambda: self._meter_tick(gen))
 
+    def _show_level(self, level: float) -> None:
+        # At 0, CTkProgressBar still paints a small rounded cap: hide it by
+        # matching the track colour, so the bar is invisible when there's no sound.
+        self._level_bar.configure(progress_color=_CLR_IDLE if level > 0.01 else _CLR_SURFACE)
+        self._level_bar.set(level)
+
     def _render_meter(self) -> None:
         level = self._meter_level
-        self._level_bar.set(level)
+        self._show_level(level)
         if level < 0.05:
             self._compact_btn.itemconfigure(self._compact_ring, state="hidden")
             return
@@ -607,6 +616,8 @@ class App(ctk.CTk):
         current: Optional[int] = None,
     ) -> None:
         """Populate the mic picker. `devices` is [(index, name), ...]."""
+        self._mic_problem = None if devices else "No se encontró ningún micrófono"
+        self._mic_btn.configure(text_color=_CLR_SUBTEXT)
         self._device_labels = {}
         labels: list[str] = []
         for idx, name in devices:
@@ -629,7 +640,7 @@ class App(ctk.CTk):
             self._mic_combo.set(chosen_label)
             self._update_mic_btn_label(chosen_label)
         else:
-            self._mic_btn.configure(text="🎤 (sin micrófono) ▾")
+            self._mic_btn.configure(text="🎤 (sin micrófono)")
 
     @staticmethod
     def _unique_label(name: str, existing: list[str]) -> str:
@@ -645,7 +656,17 @@ class App(ctk.CTk):
         short = label if len(label) <= 32 else label[:31] + "…"
         self._mic_btn.configure(text=f"🎤 {short} ▾")
 
+    def set_mic_unavailable(self, reason: str, hint: Optional[str] = None) -> None:
+        """Show, persistently in the picker, why no mic can be listed (main thread).
+        Clicking the picker then shows `hint` (what to do about it) in the status."""
+        self._mic_problem = hint or reason
+        self._mic_btn.configure(text=f"🎤 {reason}", text_color=_CLR_WARN)
+
     def _expand_mic_picker(self) -> None:
+        if self._mic_problem is not None:
+            # Nothing to choose from: explain instead of opening an empty list.
+            self.set_status(self._mic_problem)
+            return
         self._mic_btn.grid_remove()
         self._mic_combo.grid()
         self._mic_combo.focus_set()
@@ -854,6 +875,10 @@ class App(ctk.CTk):
 
     # ── Public API ────────────────────────────────────────────────────────────
 
+    def call_soon(self, fn: Callable[[], None]) -> None:
+        """Run `fn` on the UI thread (thread-safe; ignored once the window is closed)."""
+        self._post(fn)
+
     def _post(self, fn: Callable[[], None]) -> None:
         """Run `fn` on the Tk main thread. Safe to call from any thread, including
         after the window was closed (e.g. the model warm-up finishing late):
@@ -930,7 +955,7 @@ class App(ctk.CTk):
             keyboard.unhook_all_hotkeys()
         except Exception:
             pass
-        self._worker.shutdown(wait=False, cancel_futures=True)
+        self._worker.shutdown()
         # Cancel pending after() callbacks (ours and CustomTkinter's) so they don't
         # fire against destroyed widgets and print "invalid command name" errors.
         # Cancel at the Tcl level only: tkinter's after_cancel() also deletes the
@@ -952,3 +977,39 @@ def _fmt_time(seconds: float) -> str:
     """0:07, 1:52 …"""
     total = max(0, int(seconds))
     return f"{total // 60}:{total % 60:02d}"
+
+
+class _SerialWorker:
+    """Runs submitted jobs one at a time, in order, on a single *daemon* thread.
+
+    Replaces ThreadPoolExecutor, whose worker threads are non-daemon and joined at
+    interpreter exit: a job stuck in native code (e.g. PortAudio waiting on a dead
+    Windows Audio service) then kept the process alive after the window closed.
+    """
+
+    def __init__(self, name: str) -> None:
+        self._jobs: "queue.Queue[Optional[Callable[[], None]]]" = queue.Queue()
+        self._closed = False
+        self._thread = threading.Thread(target=self._loop, name=name, daemon=True)
+        self._thread.start()
+
+    def submit(self, job: Callable[[], None]) -> None:
+        if not self._closed:
+            self._jobs.put(job)
+
+    def shutdown(self) -> None:
+        """Drop pending jobs and stop after the current one (never blocks)."""
+        self._closed = True
+        try:
+            while True:
+                self._jobs.get_nowait()
+        except queue.Empty:
+            pass
+        self._jobs.put(None)
+
+    def _loop(self) -> None:
+        while True:
+            job = self._jobs.get()
+            if job is None:
+                return
+            job()

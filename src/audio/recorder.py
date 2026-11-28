@@ -24,9 +24,23 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 import numpy as np
-import sounddevice as sd
 
 from config import settings
+
+# sounddevice initialises PortAudio on import, and that call can block forever when
+# Windows audio is broken (e.g. the Windows Audio service is stopped or wedged).
+# Import it lazily, only from code paths that already run off the UI thread with a
+# timeout, so FLUXUS itself can always start and show its window.
+_sd_module = None
+
+
+def _sd():
+    global _sd_module
+    if _sd_module is None:
+        import sounddevice
+
+        _sd_module = sounddevice
+    return _sd_module
 
 
 @dataclass
@@ -81,7 +95,7 @@ def level_from_rms(rms: float) -> float:
 def list_input_devices() -> list[tuple[int, str]]:
     """Return [(index, name), ...] for every device that supports microphone input."""
     out: list[tuple[int, str]] = []
-    for idx, dev in enumerate(sd.query_devices()):
+    for idx, dev in enumerate(_sd().query_devices()):
         if dev.get("max_input_channels", 0) > 0:
             out.append((idx, dev["name"]))
     return out
@@ -90,7 +104,7 @@ def list_input_devices() -> list[tuple[int, str]]:
 def default_input_device() -> Optional[int]:
     """Return the system's default input device index, or None if unavailable."""
     try:
-        idx = sd.default.device[0]
+        idx = _sd().default.device[0]
         return int(idx) if idx is not None and idx >= 0 else None
     except Exception:
         return None
@@ -102,7 +116,7 @@ class Recorder:
     def __init__(self, device: Optional[int] = None) -> None:
         self._chunks: list[np.ndarray] = []
         self._lock = threading.Lock()
-        self._stream: Optional[sd.InputStream] = None
+        self._stream = None  # sounddevice.InputStream while recording
         self._recording = False
         self._device: Optional[int] = device
         # Live feedback, written by the audio callback, read by the UI.
@@ -126,7 +140,7 @@ class Recorder:
             self._frames = 0
             self._level = 0.0
 
-        stream = sd.InputStream(
+        stream = _sd().InputStream(
             device=self._device,
             samplerate=settings.AUDIO_SAMPLE_RATE,
             channels=settings.AUDIO_CHANNELS,
@@ -188,7 +202,7 @@ class Recorder:
         indata: np.ndarray,
         frames: int,
         time,
-        status: sd.CallbackFlags,
+        status,
     ) -> None:
         if status:
             print(f"[FLUXUS audio] {status}")

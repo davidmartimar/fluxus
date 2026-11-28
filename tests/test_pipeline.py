@@ -131,6 +131,123 @@ def test_mic_failure_is_reported_and_recovers(env):
     env.run(scenario)
 
 
+def test_mic_that_never_opens_times_out_and_recovers(env, monkeypatch):
+    """Windows Audio service stopped: opening the mic blocks forever in PortAudio."""
+    import threading
+
+    from config import settings
+
+    monkeypatch.setattr(settings, "MIC_OPEN_TIMEOUT_SECONDS", 0.3)
+    release = threading.Event()
+    env.recorder_kwargs = {"hang": release}
+
+    def scenario(app):
+        yield 0.2
+        app._toggle_record(); yield 0.6                       # past the 0.3 s timeout
+        assert app._state == "idle"
+        assert "El micrófono no responde" in status(app)
+        # Retrying while the first open is still stuck must not start another one.
+        app._toggle_record(); yield 0.2
+        assert app._state == "idle" and recorder().start_calls == 1
+        assert "El micrófono no responde" in status(app)
+        # The mic finally opens (service back): the orphan recording is discarded…
+        release.set(); yield 0.2
+        assert not recorder().is_recording and recorder().stop_calls == 1
+        # …and the next attempt works normally.
+        recorder().hang = None
+        app._toggle_record(); yield 0.2
+        assert app._state == "recording"
+        app._toggle_record(); yield 0.6
+        assert app._current_transcript == "hola 1" and env.stt.calls == 1
+
+    try:
+        env.run(scenario)
+    finally:
+        release.set()
+
+
+def test_window_appears_even_if_listing_mics_hangs(env, monkeypatch):
+    """PortAudio init blocking forever must not keep the window from appearing."""
+    import threading
+
+    from config import settings
+
+    monkeypatch.setattr(settings, "MIC_OPEN_TIMEOUT_SECONDS", 0.3)
+    never = threading.Event()
+
+    def hung_listing():
+        never.wait()
+        return DEVICES
+
+    monkeypatch.setattr(audio_mod, "list_input_devices", hung_listing)
+
+    def scenario(app):
+        yield 0.1
+        assert app.winfo_ismapped()
+        assert "Buscando micrófonos" in app._mic_btn.cget("text")
+        yield 0.5
+        assert "El audio de Windows no responde" in status(app)
+        # The reason stays in the picker (the status message fades), and the picker
+        # explains instead of opening an empty list.
+        assert "Audio de Windows no responde" in app._mic_btn.cget("text")
+        app._expand_mic_picker(); yield 0.05
+        assert not app._mic_combo.winfo_ismapped() and app._mic_btn.winfo_ismapped()
+        assert status(app) == "Reinicia el PC o el servicio Audio"
+        # Recording is still possible with the system default mic.
+        app._toggle_record(); yield 0.2
+        assert app._state == "recording" and recorder().device is None
+        app._toggle_record(); yield 0.6
+        assert app._current_transcript == "hola 1"
+
+    try:
+        env.run(scenario)
+    finally:
+        never.set()
+
+
+def test_mic_list_arrives_after_startup(env):
+    def scenario(app):
+        yield 0.3
+        assert "Mic A" in app._mic_btn.cget("text")
+        assert recorder().device == 0
+        assert "no responde" not in status(app)
+        app._expand_mic_picker(); yield 0.05            # with mics, the list opens
+        assert app._mic_combo.winfo_ismapped()
+        assert app._mic_combo.cget("values") == ["Mic A", "Mic B"]
+
+    env.run(scenario)
+
+
+def test_no_mics_at_all_is_explained(env, monkeypatch):
+    monkeypatch.setattr(audio_mod, "list_input_devices", lambda: [])
+    monkeypatch.setattr(audio_mod, "default_input_device", lambda: None)
+
+    def scenario(app):
+        yield 0.3
+        assert app._mic_btn.cget("text") == "🎤 (sin micrófono)"
+        app._expand_mic_picker(); yield 0.05
+        assert not app._mic_combo.winfo_ismapped()
+        assert status(app) == "No se encontró ningún micrófono"
+
+    env.run(scenario)
+
+
+def test_mic_opening_slowly_but_in_time_is_not_cut(env, monkeypatch):
+    from config import settings
+
+    monkeypatch.setattr(settings, "MIC_OPEN_TIMEOUT_SECONDS", 1.0)
+    env.recorder_kwargs = {"start_delay": 0.3}
+
+    def scenario(app):
+        yield 0.2
+        app._toggle_record(); yield 0.6
+        assert app._state == "recording" and recorder().is_recording
+        app._toggle_record(); yield 0.6
+        assert app._current_transcript == "hola 1"
+
+    env.run(scenario)
+
+
 def test_recording_stops_by_itself_at_the_limit(env, monkeypatch):
     from config import settings
 
