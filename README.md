@@ -18,7 +18,7 @@ Press a hotkey → speak → text is transcribed and copied to your clipboard, r
 - **Local STT** — transcription via [faster-whisper](https://github.com/SYSTRAN/faster-whisper); runs on NVIDIA (CUDA), or CPU on any machine
 - **API fallback** — OpenAI Whisper API when local inference is not desired
 - **Text polishing** — a free, offline basic cleanup always removes hesitation sounds ("eh", "mmm") and stuttered words. With the *Pulir* switch on, an AI also removes fillers and fixes punctuation, using **any OpenAI-compatible server**: local and free (Ollama, LM Studio, llama.cpp, Jan… detected automatically, pick the model in the 🧠 row) or a paid API. If the AI is slow, fails, or answers instead of cleaning, your basic-cleaned text is pasted instead. Two levels, toggled next to the 🧠 row: **Suave** (only fillers that never mean anything) and **A fondo** (also spoken detours like "quiero decir" or "¿cómo te lo digo?", and self-corrections), always keeping your own words
-- **Voice commands** — start a dictation with "Comando" and FLUXUS acts instead of pasting: "Comando, abre YouTube", "Comando, busca recetas de paella", "Comando, busca en YouTube…", "Comando, pausa / siguiente / sube el volumen". Add your own programs and sites in `commands.json`
+- **Voice commands** — start a dictation with "Comando" and FLUXUS acts instead of pasting: "Comando, abre YouTube", "Comando, busca recetas de paella", "Comando, busca en YouTube…", "Comando, pausa / siguiente / sube el volumen". Or switch on **⚡ command mode** (button left of *Grabar*) and just say "abre YouTube" — every dictation is an order. Add your own programs and sites in `commands.json`
 - **Auto-clipboard & auto-paste** — result is copied automatically and, with the *Pegar* switch on, pasted straight into the window you were working in
 - **Portable** — distributed as a self-contained folder with `FLUXUS.exe` (PyInstaller); no Python needed
 
@@ -124,6 +124,8 @@ Choices you make in the widget (microphone, CPU/GPU, *Pegar*, compact mode, wind
 ## Voice commands
 
 Start the dictation with **"Comando"** (configurable). It is run, never pasted; anything else is dictation as usual.
+
+**⚡ Command mode**: the ⚡ button left of *Grabar* turns every dictation into an order, no "Comando" needed ("abre YouTube", "pausa"). The record button turns blue (*⚡ Ordenar*), and so does the compact button, so it can't be mistaken for dictation; nothing is ever pasted in this mode. It is remembered between sessions.
 
 | Say | Does |
 |---|---|

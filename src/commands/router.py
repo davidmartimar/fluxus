@@ -67,12 +67,20 @@ def _original_tail(original: str, n_folded_words_dropped: int) -> str:
     return tail.strip(" .,;:!?¡¿\"'«»")
 
 
-def parse(text: str, triggers: tuple[str, ...] = ("comando",)) -> Optional[Command]:
-    """Command if `text` starts with a trigger word, else None (ordinary dictation)."""
+def parse(
+    text: str,
+    triggers: tuple[str, ...] = ("comando",),
+    require_trigger: bool = True,
+) -> Optional[Command]:
+    """Command if `text` starts with a trigger word, else None (ordinary dictation).
+    With require_trigger=False (command mode) every non-empty text is a command and a
+    leading trigger word, if said anyway, is ignored."""
     folded = fold(text)
     rest = _strip_prefix(folded, tuple(fold(t) for t in triggers))
     if rest is None:
-        return None
+        if require_trigger or not folded:
+            return None
+        rest = folded
     n_trigger = len(folded.split()) - len(rest.split()) if rest else len(folded.split())
     spoken = _original_tail(text, n_trigger)
     # Polite / filler words people say before the verb.

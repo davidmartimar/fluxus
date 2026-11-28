@@ -101,7 +101,7 @@ One PR per layer, in dependency order:
 | `feat/clipboard-notify` | Auto-copy + auto-paste into previous window, "Pegar" switch | ✅ #10 |
 | `feat/packaging` | PyInstaller .exe build (`packaging/build.py`) | ✅ #11 |
 | `feat/stt-api-fallback` | OpenAI Whisper API fallback | ⏳ |
-| `feat/command-router` | Voice commands: open sites/domains, web & site search, media keys, user aliases in `commands.json` | ✅ #18 |
+| `feat/command-router` | Voice commands: open sites/domains, web & site search, media keys, user aliases in `commands.json`, ⚡ command mode (no trigger word) | ✅ #18 |
 | `feat/llm-layer` | Rule-based cleanup + AI polishing via any OpenAI-compatible server (local auto-detect, LM Studio start, fidelity guard, token logging) | ✅ #16 |
 
 Improvements backlog (not tied to a layer):

@@ -154,6 +154,7 @@ def main() -> None:
         compact_pos=prefs.get("compact_pos"),
         polish=prefs.get("polish"),
         polish_level=prefs.get("polish_level"),
+        command_mode=prefs.get("command_mode"),
     )
 
     # Remembers the window you were in, so the transcript can be pasted back there.
@@ -268,8 +269,10 @@ def main() -> None:
                 return
 
             # "Comando, abre YouTube" → run it locally instead of pasting anything.
+            # In ⚡ command mode every dictation is an order, no trigger word needed.
             command = (
-                parse_command(text, settings.COMMAND_TRIGGERS) if settings.COMMANDS_ENABLED else None
+                parse_command(text, settings.COMMAND_TRIGGERS, require_trigger=not app.command_mode)
+                if settings.COMMANDS_ENABLED or app.command_mode else None
             )
             if command is not None:
                 commands.user_commands = load_user_commands(commands_file)  # edits apply live

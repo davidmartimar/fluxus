@@ -217,3 +217,76 @@ def test_ordinary_dictation_still_pasted_and_commands_can_be_disabled(env, comma
         assert command_effects.urls == []
 
     env.run(scenario)
+
+
+# ── ⚡ Command mode: every dictation is an order ─────────────────────────────
+
+@pytest.mark.parametrize("text, kind, arg", [
+    ("Abre YouTube.", "open", "youtube"),
+    ("Pausa.", "media", "play_pause"),
+    ("Busca en YouTube tutoriales de Python", "search", "tutoriales de Python"),
+    ("Comando, abre Gmail", "open", "gmail"),          # saying the trigger anyway is fine
+    ("Hola, ¿qué tal?", "unknown", ""),
+])
+def test_parse_without_trigger_in_command_mode(text, kind, arg):
+    cmd = parse(text, ("comando",), require_trigger=False)
+    assert (cmd.kind, cmd.arg) == (kind, arg)
+
+
+def test_empty_text_is_never_a_command():
+    assert parse("", ("comando",), require_trigger=False) is None
+
+
+@pytest.mark.gui
+def test_command_mode_runs_orders_without_trigger_and_persists(env, command_effects, data_dir):
+    from src.prefs import Prefs
+
+    def first(app):
+        yield 0.3
+        app._toggle_command_mode()
+        assert app.command_mode and app._record_btn.cget("text") == "⚡ Ordenar"
+        env.stt.text = "Abre YouTube."
+        app._toggle_record(); yield 0.1
+        app._toggle_record(); yield 0.6
+        assert command_effects.urls == [SITES["youtube"]] and env.deliveries == []
+        env.stt.text = "Hola, ¿qué tal?"                 # not an order → reported, not pasted
+        app._toggle_record(); yield 0.1
+        app._toggle_record(); yield 0.6
+        assert env.deliveries == []
+        assert app._status_label.cget("text").startswith("✗ Comando no reconocido")
+
+    env.run(first)
+    assert Prefs().get("command_mode") is True
+
+    def second(app):
+        yield 0.3
+        assert app.command_mode and app._record_btn.cget("text") == "⚡ Ordenar"
+        app._toggle_command_mode()                       # back to dictation
+        env.stt.text = "Abre YouTube."
+        app._toggle_record(); yield 0.1
+        app._toggle_record(); yield 0.6
+        assert env.deliveries[-1][0] == "Abre YouTube."  # pasted as text again
+        assert app._record_btn.cget("text") == "● Grabar"
+
+    env.run(second)
+    assert Prefs().get("command_mode") is False
+
+
+@pytest.mark.gui
+def test_command_mode_recolours_both_views(env):
+    import src.ui.app as app_mod
+
+    def scenario(app):
+        yield 0.2
+        app.set_command_mode(True)
+        assert app._record_btn.cget("fg_color") == app_mod._CLR_COMMAND
+        assert app._compact_look()[2] == "⚡"
+        app._toggle_record(); yield 0.05
+        assert app._record_btn.cget("fg_color") == app_mod._CLR_COMMAND_REC
+        assert app._compact_look()[2] == "■"
+        app._toggle_record(); yield 0.8
+        app.set_command_mode(False)
+        assert app._record_btn.cget("fg_color") == app_mod._CLR_IDLE
+        assert app._compact_look()[2] == "●"
+
+    env.run(scenario)
