@@ -17,7 +17,7 @@ Press a hotkey → speak → text is transcribed and copied to your clipboard, r
 - **Global hotkey** — trigger recording from any application (`Ctrl+Shift+Space` by default)
 - **Local STT** — transcription via [faster-whisper](https://github.com/SYSTRAN/faster-whisper); runs on NVIDIA (CUDA), or CPU on any machine
 - **API fallback** — OpenAI Whisper API when local inference is not desired
-- **Text polishing** — a free, offline basic cleanup always removes hesitation sounds ("eh", "mmm") and stuttered words. With the *Pulir* switch on, an AI also removes fillers and fixes punctuation, using **any OpenAI-compatible server**: local and free (Ollama, LM Studio, llama.cpp, Jan… detected automatically, pick the model in the 🧠 row) or a paid API. If the AI is slow, fails, or answers instead of cleaning, your basic-cleaned text is pasted instead
+- **Text polishing** — a free, offline basic cleanup always removes hesitation sounds ("eh", "mmm") and stuttered words. With the *Pulir* switch on, an AI also removes fillers and fixes punctuation, using **any OpenAI-compatible server**: local and free (Ollama, LM Studio, llama.cpp, Jan… detected automatically, pick the model in the 🧠 row) or a paid API. If the AI is slow, fails, or answers instead of cleaning, your basic-cleaned text is pasted instead. Two levels, toggled next to the 🧠 row: **Suave** (only fillers that never mean anything) and **A fondo** (also spoken detours like "quiero decir" or "¿cómo te lo digo?", and self-corrections), always keeping your own words
 - **Command router** — keyword-triggered local actions (e.g. "Comando: Abre Youtube") bypass the LLM and run Python scripts directly
 - **Auto-clipboard & auto-paste** — result is copied automatically and, with the *Pegar* switch on, pasted straight into the window you were working in
 - **Portable** — distributed as a self-contained folder with `FLUXUS.exe` (PyInstaller); no Python needed
@@ -99,6 +99,7 @@ Choices you make in the widget (microphone, CPU/GPU, *Pegar*, compact mode, wind
 | `FLUXUS_VAD_SPEECH_PAD_MS` | `600` | Padding kept around speech so word starts aren't clipped |
 | `FLUXUS_WHISPER_DEVICE` | `auto` | `auto` (CUDA if available, else CPU) · `cuda` · `cpu` |
 | `FLUXUS_LLM_ENABLED` | `true` | Initial state of the *Pulir* switch (AI polishing) |
+| `FLUXUS_POLISH_LEVEL` | `suave` | Initial cleanup level: `suave` or `a fondo` (toggle next to the 🧠 row) |
 | `FLUXUS_LLM_BASE_URL` | *(auto)* | OpenAI-compatible server. Empty = auto-detect a local one (Ollama `:11434`, LM Studio `:1234`, llama.cpp `:8080`, Jan `:1337`). E.g. `https://api.openai.com/v1` |
 | `FLUXUS_LLM_MODEL` | *(auto)* | Model to use. Empty = the one picked in the 🧠 row, else the server's first model (`gpt-4o-mini` on OpenAI) |
 | `FLUXUS_LLM_API_KEY` | — | Key for a paid API (falls back to `OPENAI_API_KEY`) |

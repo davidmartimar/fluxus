@@ -76,6 +76,8 @@ Key settings:
 - `FLUXUS_WHISPER_MODEL`: `tiny` | `base` | `small` | `medium` | `large-v3` | `large-v3-turbo` (unset = `large-v3-turbo` on CUDA, `small` on CPU)
 - `FLUXUS_HOTWORDS` / `FLUXUS_INITIAL_PROMPT`: vocabulary and punctuation-style hints for Whisper
 - `FLUXUS_LLM_ENABLED`: initial state of the "Pulir" switch (default `true`)
+- `FLUXUS_POLISH_LEVEL`: `suave` | `a fondo` — initial level; each has its own prompt/examples
+  (`src/llm/polish.py`) and guard thresholds (`src/llm/guard.py`)
 - `FLUXUS_LLM_BASE_URL` / `FLUXUS_LLM_MODEL` / `FLUXUS_LLM_API_KEY`: empty = auto-detect a local
   OpenAI-compatible server (`settings.LLM_LOCAL_CANDIDATES`); tests never probe real servers (conftest)
 - `FLUXUS_WHISPER_DEVICE`: `auto` (CUDA → CPU fallback) | `cuda` | `cpu`
@@ -106,4 +108,5 @@ Improvements backlog (not tied to a layer):
 | `feat/persist-settings` | Remember mic, compute device, "Pegar" switch and window position between sessions (`src/prefs.py` → `%LOCALAPPDATA%\FLUXUS\prefs.json`) | ✅ #12 |
 | `feat/compact-mode` | Collapse the widget to a minimal floating record button (— in the title bar; click = record, drag = move, right-click = expand); status shown via button colour | ✅ #12 |
 | `feat/recording-feedback` | Mic level meter while recording (bar / compact ring), elapsed timer, countdown + configurable max recording length | ✅ #14 |
+| `feat/polish-levels` | "Suave" / "A fondo" cleanup levels (prompt + guard per level), toggle next to the 🧠 row | ✅ #17 |
 | `chore/tests` | pytest suite for hardware-free parts (AudioData, device resolution, paste decisions, UI state machine) | ✅ #13 |

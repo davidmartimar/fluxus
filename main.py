@@ -152,6 +152,7 @@ def main() -> None:
         full_pos=prefs.get("full_pos"),
         compact_pos=prefs.get("compact_pos"),
         polish=prefs.get("polish"),
+        polish_level=prefs.get("polish_level"),
     )
 
     # Remembers the window you were in, so the transcript can be pasted back there.
@@ -270,7 +271,7 @@ def main() -> None:
             note = ""
             if app.polish and polisher.available:
                 app.set_status("Puliendo…")
-                polished = polisher.polish(text)
+                polished = polisher.polish(text, app.polish_level)
                 text = polished.text
                 if polished.reason:  # AI unavailable/slow/rejected → basic-cleaned text
                     note = " · sin pulir"

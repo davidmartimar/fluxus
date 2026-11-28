@@ -10,6 +10,7 @@ Keys (all optional):
     auto_paste     bool  "Pegar" switch
     compact        bool  compact (button-only) mode
     polish         bool  "Pulir" switch (AI polishing)
+    polish_level   str   "suave" | "a fondo"
     llm_choice     [server, model] AI model picked by the user, e.g. ["Ollama", "qwen3:4b"]
     full_pos       [x,y] window position in full mode (screen pixels)
     compact_pos    [x,y] window position in compact mode (screen pixels)
@@ -25,7 +26,8 @@ from typing import Any, Optional
 
 from config import settings
 
-_KNOWN_KEYS = {"mic_name", "compute", "auto_paste", "compact", "polish", "llm_choice",
+_KNOWN_KEYS = {"mic_name", "compute", "auto_paste", "compact", "polish", "polish_level",
+               "llm_choice",
                "full_pos", "compact_pos"}
 
 
@@ -34,6 +36,8 @@ def _valid(key: str, value: Any) -> bool:
         return isinstance(value, str) and bool(value)
     if key == "compute":
         return value in ("auto", "cuda", "cpu")
+    if key == "polish_level":
+        return value in ("suave", "a fondo")
     if key == "llm_choice":
         return (
             isinstance(value, (list, tuple))
