@@ -79,6 +79,34 @@ def no_real_ai_servers(monkeypatch):
     monkeypatch.setattr(main, "_lms_path", lambda: "")
 
 
+class SideEffects:
+    """Records what voice commands would have done."""
+
+    def __init__(self) -> None:
+        self.urls: list[str] = []
+        self.started: list[str] = []
+        self.keys: list[int] = []
+
+
+@pytest.fixture(autouse=True)
+def command_effects(monkeypatch, tmp_path) -> SideEffects:
+    """Voice commands never open a browser, start a program or press media keys in
+    tests, and never read the user's real commands.json."""
+    import webbrowser
+
+    from config import settings
+    from src.commands import actions
+
+    fx = SideEffects()
+    monkeypatch.setattr(webbrowser, "open", lambda url, *a, **k: fx.urls.append(url) or True)
+    monkeypatch.setattr(actions, "_start_file", fx.started.append)
+    monkeypatch.setattr(actions, "_press_media_key", fx.keys.append)
+    app_dir = tmp_path / "appdir"
+    app_dir.mkdir()
+    monkeypatch.setattr(settings, "APP_DIR", app_dir)
+    return fx
+
+
 @pytest.fixture(autouse=True)
 def data_dir(monkeypatch, tmp_path) -> Path:
     from config import settings

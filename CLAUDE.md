@@ -53,7 +53,8 @@ src/
   audio/     ← sounddevice recording, in-memory buffer, temp file cleanup
   stt/       ← abstract STT interface; local faster-whisper engine + OpenAI API fallback
   llm/       ← rules.clean() always + optional AI polishing (OpenAI-compatible: local auto-detected or cloud)
-  commands/  ← keyword router: "Comando: ..." → local Python handler, bypasses LLM
+  commands/  ← "Comando, …" → router.parse() (pure) → actions.Actions (browser, fixed APPS, commands.json
+               aliases + music, media keys); unknown → AI rewrites to a canonical command → parse() again
   clipboard/ ← pyperclip copy + visual notification back to UI
 ```
 
@@ -76,6 +77,9 @@ Key settings:
 - `FLUXUS_WHISPER_MODEL`: `tiny` | `base` | `small` | `medium` | `large-v3` | `large-v3-turbo` (unset = `large-v3-turbo` on CUDA, `small` on CPU)
 - `FLUXUS_HOTWORDS` / `FLUXUS_INITIAL_PROMPT`: vocabulary and punctuation-style hints for Whisper
 - `FLUXUS_LLM_ENABLED`: initial state of the "Pulir" switch (default `true`)
+- `FLUXUS_COMMANDS_ENABLED` / `FLUXUS_COMMAND_TRIGGERS` (`comando,comandos`): voice commands; user aliases in
+  `commands.json` next to `.env` (`settings.APP_DIR`). Dictated text is never executed; tests fake the browser,
+  program starts and media keys (conftest `command_effects`)
 - `FLUXUS_POLISH_LEVEL`: `suave` | `a fondo` — initial level; each has its own prompt/examples
   (`src/llm/polish.py`) and guard thresholds (`src/llm/guard.py`)
 - `FLUXUS_LLM_BASE_URL` / `FLUXUS_LLM_MODEL` / `FLUXUS_LLM_API_KEY`: empty = auto-detect a local
@@ -98,7 +102,8 @@ One PR per layer, in dependency order:
 | `feat/clipboard-notify` | Auto-copy + auto-paste into previous window, "Pegar" switch | ✅ #10 |
 | `feat/packaging` | PyInstaller .exe build (`packaging/build.py`) | ✅ #11 |
 | `feat/stt-api-fallback` | OpenAI Whisper API fallback | ⏳ |
-| `feat/command-router` | Keyword command dispatcher | ⏳ |
+| `feat/command-router` | Voice commands: open sites/domains, web & site search, media keys, user aliases in `commands.json`, ⚡ command mode (no trigger word) | ✅ #18 |
+| `feat/command-extras` | Music, Windows apps, "busca X en Y", ☰ command menu, AI interpretation of free-form orders | ✅ #19 |
 | `feat/llm-layer` | Rule-based cleanup + AI polishing via any OpenAI-compatible server (local auto-detect, LM Studio start, fidelity guard, token logging) | ✅ #16 |
 
 Improvements backlog (not tied to a layer):
@@ -110,3 +115,8 @@ Improvements backlog (not tied to a layer):
 | `feat/recording-feedback` | Mic level meter while recording (bar / compact ring), elapsed timer, countdown + configurable max recording length | ✅ #14 |
 | `feat/polish-levels` | "Suave" / "A fondo" cleanup levels (prompt + guard per level), toggle next to the 🧠 row | ✅ #17 |
 | `chore/tests` | pytest suite for hardware-free parts (AudioData, device resolution, paste decisions, UI state machine) | ✅ #13 |
+| `feat/ui-language` | Language selector for the app's UI (and Whisper/prompts language to match) | ⏳ |
+| `feat/installer` | Proper Windows installer (Start menu entry, uninstall; e.g. Inno Setup over the PyInstaller build) | ⏳ |
+| `feat/push-to-talk` | Hold a key (e.g. space / the hotkey) to record, release to stop — besides click/toggle | ⏳ |
+| `feat/more-commands` | More built-in voice commands | ⏳ |
+| `feat/compact-command-toggle` | Switch between ⚡ command mode and normal dictation from compact mode | ⏳ |

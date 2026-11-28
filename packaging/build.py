@@ -76,6 +76,7 @@ def main() -> int:
     out = DIST / APP_NAME
     # Ship the config template next to the exe; the user copies it to .env.
     shutil.copy2(ROOT / ".env.example", out / ".env.example")
+    shutil.copy2(ROOT / "commands.example.json", out / "commands.example.json")
     print(f"\nBuilt: {out / (APP_NAME + '.exe')}")
 
     if args.zip:

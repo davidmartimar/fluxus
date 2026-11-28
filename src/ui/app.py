@@ -70,6 +70,10 @@ _CLR_TEXT = "#e0e0e0"
 _CLR_SUBTEXT = "#888888"
 _CLR_OK = "#2e9e5b"
 _CLR_WARN = "#d08a1f"
+# Command mode: blue, so it can't be mistaken for dictation (red).
+_CLR_COMMAND = "#3b7ddd"
+_CLR_COMMAND_HOVER = "#336bc0"
+_CLR_COMMAND_REC = "#2a5aa6"
 # Colour-keyed to fully transparent in compact mode (must not appear anywhere else).
 _CLR_TRANSPARENT = "#010203"
 
@@ -120,6 +124,11 @@ class App(ctk.CTk):
         self.on_ui_change: Optional[Callable[[dict], None]] = None
         self.on_ai_change: Optional[Callable[[str], None]] = None
         self.on_ai_action: Optional[Callable[[], None]] = None
+        # ☰ command menu: provider of [(section, [(label, what to say)])] + examples,
+        # a runner for a chosen entry, and "edit my commands".
+        self.command_menu: Optional[Callable[[], tuple[list, list[str]]]] = None
+        self.on_run_command: Optional[Callable[[str], None]] = None
+        self.on_edit_commands: Optional[Callable[[], None]] = None
         self.recording_probe: Optional[Callable[[], tuple[float, float]]] = None
 
         # ── Internal state ────────────────────────────────────────────────────
@@ -140,6 +149,8 @@ class App(ctk.CTk):
         self._auto_paste = settings.AUTO_PASTE
         self._polish = settings.LLM_ENABLED
         self._polish_level = settings.POLISH_LEVEL
+        # Command mode: every dictation is an order ("abre YouTube"), never pasted.
+        self._command_mode = False
         self._ai_labels: list[str] = []
         # Compact mode. Positions (screen px) are tracked here, not read back via
         # winfo_x(), which is stale until Tk processes pending geometry changes.
@@ -455,8 +466,42 @@ class App(ctk.CTk):
 
         body.grid_rowconfigure(4, weight=1)
 
+        record_row = ctk.CTkFrame(body, fg_color="transparent")
+        record_row.grid(row=6, column=0, sticky="ew")
+        record_row.grid_columnconfigure(2, weight=1)
+
+        # ⚡ toggles command mode (orders instead of dictation).
+        self._mode_btn = ctk.CTkButton(
+            record_row,
+            text="⚡",
+            width=36,
+            height=36,
+            corner_radius=8,
+            font=ctk.CTkFont(family="Segoe UI Symbol", size=15, weight="bold"),
+            fg_color=_CLR_SURFACE,
+            hover_color="#3a3a3a",
+            text_color=_CLR_SUBTEXT,
+            command=self._toggle_command_mode,
+        )
+        self._mode_btn.grid(row=0, column=0, sticky="w", padx=(0, 6))
+
+        # ☰ lists every command; clicking one runs it.
+        self._menu_btn = ctk.CTkButton(
+            record_row,
+            text="☰",
+            width=36,
+            height=36,
+            corner_radius=8,
+            font=ctk.CTkFont(family="Segoe UI Symbol", size=15, weight="bold"),
+            fg_color=_CLR_SURFACE,
+            hover_color="#3a3a3a",
+            text_color=_CLR_SUBTEXT,
+            command=self._show_command_menu,
+        )
+        self._menu_btn.grid(row=0, column=1, sticky="w", padx=(0, 6))
+
         self._record_btn = ctk.CTkButton(
-            body,
+            record_row,
             text="● Grabar",
             font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
             fg_color=_CLR_IDLE,
@@ -465,7 +510,7 @@ class App(ctk.CTk):
             corner_radius=8,
             command=self._toggle_record,
         )
-        self._record_btn.grid(row=6, column=0, sticky="ew")
+        self._record_btn.grid(row=0, column=2, sticky="ew")
 
         # Level meter: thin bar above the record button, moves only while recording.
         self._level_bar = ctk.CTkProgressBar(
@@ -574,13 +619,20 @@ class App(ctk.CTk):
             self._start_meter()
         else:
             self._reset_meter()
+        cmd = self._command_mode
         if state == _IDLE:
             self._record_btn.configure(
-                text="● Grabar", fg_color=_CLR_IDLE, hover_color="#cc3333", state="normal"
+                text="⚡ Ordenar" if cmd else "● Grabar",
+                fg_color=_CLR_COMMAND if cmd else _CLR_IDLE,
+                hover_color=_CLR_COMMAND_HOVER if cmd else "#cc3333",
+                state="normal",
             )
         elif state == _RECORDING:
             self._record_btn.configure(
-                text="■ Detener", fg_color=_CLR_RECORDING, hover_color="#a33030", state="normal"
+                text="■ Detener",
+                fg_color=_CLR_COMMAND_REC if cmd else _CLR_RECORDING,
+                hover_color=_CLR_COMMAND_REC if cmd else "#a33030",
+                state="normal",
             )
         else:
             self._record_btn.configure(
@@ -822,6 +874,64 @@ class App(ctk.CTk):
     def _render_level_btn(self) -> None:
         self._level_btn.configure(text="A fondo" if self._polish_level == "a fondo" else "Suave")
 
+    def _build_command_menu(self) -> Optional[tk.Menu]:
+        if self.command_menu is None:
+            return None
+        sections, examples = self.command_menu()
+        style = dict(tearoff=0, bg=_CLR_SURFACE, fg=_CLR_TEXT, activebackground=_CLR_COMMAND,
+                     activeforeground="white", disabledforeground=_CLR_SUBTEXT,
+                     font=("Segoe UI", 10), borderwidth=0)
+        menu = tk.Menu(self, **style)
+        for section, items in sections:
+            sub = tk.Menu(menu, **style)
+            for label, say in items:
+                sub.add_command(label=label, command=lambda s=say: self._run_menu_command(s))
+            menu.add_cascade(label=section, menu=sub)
+        if examples:
+            menu.add_separator()
+            menu.add_command(label="También puedes decir:", state="disabled")
+            for line in examples:
+                menu.add_command(label=f"   {line}", state="disabled")
+        if self.on_edit_commands is not None:
+            menu.add_separator()
+            menu.add_command(label="✏  Editar mis comandos…", command=self.on_edit_commands)
+        return menu
+
+    def _show_command_menu(self) -> None:
+        menu = self._build_command_menu()
+        if menu is None:
+            return
+        self._command_menu_widget = menu   # keep a reference while it's shown
+        x = self._menu_btn.winfo_rootx()
+        y = self._menu_btn.winfo_rooty()
+        menu.tk_popup(x, y - 4)
+
+    def _run_menu_command(self, say: str) -> None:
+        if self.on_run_command is not None:
+            self._worker.submit(lambda: self._run_callback(lambda: self.on_run_command(say)))
+
+    def _toggle_command_mode(self) -> None:
+        self.set_command_mode(not self._command_mode, notify=True)
+        self.set_status(
+            "Modo Comando: lo que digas se ejecuta" if self._command_mode
+            else "Modo dictado: lo que digas se pega")
+
+    def set_command_mode(self, on: bool, notify: bool = False) -> None:
+        self._command_mode = bool(on)
+        self._mode_btn.configure(
+            fg_color=_CLR_COMMAND if on else _CLR_SURFACE,
+            hover_color=_CLR_COMMAND_HOVER if on else "#3a3a3a",
+            text_color="white" if on else _CLR_SUBTEXT,
+        )
+        self._set_state(self._state)          # recolour record / compact buttons
+        if notify:
+            self._emit_ui(command_mode=self._command_mode)
+
+    @property
+    def command_mode(self) -> bool:
+        """Every dictation is an order, never pasted (thread-safe)."""
+        return self._command_mode
+
     def _toggle_polish_level(self) -> None:
         self._polish_level = "suave" if self._polish_level == "a fondo" else "a fondo"
         self._render_level_btn()
@@ -948,9 +1058,13 @@ class App(ctk.CTk):
         if self._state == _RECORDING:
             if self._countdown is not None:
                 return _CLR_WARN, _CLR_WARN, str(self._countdown)
+            if self._command_mode:
+                return _CLR_COMMAND_REC, _CLR_COMMAND_REC, "■"
             return _CLR_RECORDING, "#a33030", "■"
         if self._state == _PROCESSING:
             return _CLR_BUSY, _CLR_BUSY, "•••"
+        if self._command_mode:
+            return _CLR_COMMAND, _CLR_COMMAND_HOVER, "⚡"
         return _CLR_IDLE, "#cc3333", "●"
 
     def _render_compact_btn(self) -> None:
@@ -986,6 +1100,7 @@ class App(ctk.CTk):
         compact: Optional[bool] = None,
         polish: Optional[bool] = None,
         polish_level: Optional[str] = None,
+        command_mode: Optional[bool] = None,
         full_pos: Optional[list[int]] = None,
         compact_pos: Optional[list[int]] = None,
     ) -> None:
@@ -996,6 +1111,8 @@ class App(ctk.CTk):
                 self._paste_switch.select()
             else:
                 self._paste_switch.deselect()
+        if command_mode is not None:
+            self.set_command_mode(command_mode)
         if polish_level in ("suave", "a fondo"):
             self._polish_level = polish_level
             self._render_level_btn()
@@ -1094,6 +1211,14 @@ class App(ctk.CTk):
         self.show_transcript(text)
         self.set_status("Transcripción lista")
         self._post(lambda: self._flash_compact(_CLR_OK, "✓"))
+
+    def notify_command(self, text: str, message: str, ok: bool) -> None:
+        """A voice command ran (or couldn't): show what was heard and what happened."""
+        self.show_transcript(text)
+        if not ok:
+            self.notify_error(message)
+            return
+        self._post(lambda: (self._apply_status(message), self._flash_compact(_CLR_OK, "⚡")))
 
     def notify_error(self, message: str) -> None:
         """Called by the pipeline on any error."""

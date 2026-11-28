@@ -100,6 +100,38 @@ def build_messages(text: str, level: str = "suave") -> list[dict]:
     return messages
 
 
+_COMMAND_EXAMPLES = [
+    ("quiero escuchar algo tranquilo de lofi", "pon musica lofi"),
+    ("me apetece ver vídeos de gatos", "busca en youtube videos de gatos"),
+    ("tengo que mirar el correo", "abre gmail"),
+    ("cuánto mide la torre eiffel", "busca cuanto mide la torre eiffel"),
+    ("está muy alto el sonido", "baja el volumen"),
+    ("qué tiempo hace hoy en Madrid", "busca que tiempo hace hoy en madrid"),
+    ("cuéntame un chiste", "NINGUNA"),
+    ("borra la carpeta de fotos", "NINGUNA"),
+]
+
+
+def build_command_messages(request: str, vocabulary: str) -> list[dict]:
+    system = (
+        "Conviertes peticiones habladas en UNA orden de esta lista, con exactamente ese "
+        "formato:\n" + vocabulary + "\n"
+        "Responde SOLO con la orden, o con NINGUNA si la petición no encaja en ninguna. "
+        "Una pregunta de información (hora, tiempo, datos…) es «busca <pregunta>». Si se pide "
+        "algo que ninguna orden hace (borrar, enviar, comprar, escribir…), responde NINGUNA: "
+        "nunca elijas una orden parecida. "
+        "No respondas a la petición ni expliques nada. Usa solo sitios y programas de la "
+        "lista. «Buscar en YouTube» es YouTube y «buscar en Google» es Google: respeta el "
+        "sitio que se nombra."
+    )
+    messages = [{"role": "system", "content": system}]
+    for said, order in _COMMAND_EXAMPLES:
+        messages.append({"role": "user", "content": said})
+        messages.append({"role": "assistant", "content": order})
+    messages.append({"role": "user", "content": request})
+    return messages
+
+
 def postprocess(raw: str) -> str:
     """Strip what models add around the answer: reasoning blocks, echoed tags,
     "Texto corregido:" labels and wrapping quotes."""
@@ -180,6 +212,29 @@ class Polisher:
         return f"{self.server.name} · {self.model}" if self.available else ""
 
     # ── Use ──────────────────────────────────────────────────────────────────
+
+    def interpret_command(self, request: str, vocabulary: str) -> str:
+        """Translate a free-form spoken request ("quiero escuchar algo de lofi") into one
+        of the commands in `vocabulary` ("pon musica lofi"), or "" if none fits.
+
+        The answer is only *text*: the caller parses it with the normal command parser,
+        so the AI can never trigger anything the parser wouldn't accept anyway."""
+        server, model = self.server, self.model
+        if not request.strip() or server is None or model is None:
+            return ""
+        try:
+            raw, usage = client.chat(
+                server, model, build_command_messages(request, vocabulary),
+                timeout=settings.LLM_TIMEOUT_SECONDS, max_tokens=60,
+            )
+        except LLMError as exc:
+            print(f"[FLUXUS llm] command interpretation failed: {exc}")
+            return ""
+        self._account(server, model, usage)
+        answer = postprocess(raw).splitlines()[0].strip() if postprocess(raw) else ""
+        answer = answer.strip(" .\"'«»`")
+        print(f"[FLUXUS llm] interpreted {request!r} → {answer!r}")
+        return "" if answer.lower() in ("ninguna", "ninguno", "none", "") else answer
 
     def warmup(self) -> None:
         """Tiny request so the server loads the model now, not on the first dictation."""

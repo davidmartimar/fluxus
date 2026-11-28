@@ -54,6 +54,14 @@ VAD_THRESHOLD = float(os.getenv("FLUXUS_VAD_THRESHOLD", "0.35"))
 VAD_SPEECH_PAD_MS = int(os.getenv("FLUXUS_VAD_SPEECH_PAD_MS", "600"))
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 
+# --- Voice commands ---
+# A dictation that *starts* with one of these words is run as a command
+# ("Comando, abre YouTube") instead of being pasted. Comma-separated.
+COMMANDS_ENABLED = os.getenv("FLUXUS_COMMANDS_ENABLED", "true").lower() == "true"
+COMMAND_TRIGGERS = tuple(
+    t.strip() for t in os.getenv("FLUXUS_COMMAND_TRIGGERS", "comando,comandos").split(",") if t.strip()
+) or ("comando",)
+
 # --- Text polishing ---
 # Basic cleanup (filler sounds like "eh"/"mmm", stuttered words) always runs: free,
 # instant, no AI. On top of that, optional AI polishing through any server that
