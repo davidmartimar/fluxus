@@ -114,9 +114,23 @@ def test_chat_disables_thinking_on_local_servers_and_sends_key(fake_llm):
     content, usage = client.chat(server, "model-a", build_messages("hola"), timeout=5)
     assert content == "hola" and usage["completion_tokens"] == 5
     body = fake_llm.requests[-1]
+    # LM Studio honours reasoning_effort; llama.cpp/vLLM the template switch.
+    assert body["reasoning_effort"] == "none"
     assert body["chat_template_kwargs"] == {"enable_thinking": False}
     assert body["temperature"] == 0 and body["stream"] is False
     assert body["_auth"] == "Bearer secret"
+
+
+def test_strict_server_rejecting_optional_fields_is_retried_without_them():
+    strict = FakeLLMServer(reject_fields=("reasoning_effort",))
+    try:
+        server = client.LLMServer("Strict", strict.url, ["model-a"])
+        content, _ = client.chat(server, "model-a", build_messages("hola"), timeout=5)
+        assert content == "hola"
+        assert "reasoning_effort" in strict.requests[0]          # first try: with it
+        assert "reasoning_effort" not in strict.requests[1]      # retry: without it
+    finally:
+        strict.close()
 
 
 def test_cloud_servers_get_no_local_only_fields():

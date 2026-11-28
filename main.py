@@ -97,7 +97,13 @@ def main() -> None:
         try:
             app.call_soon(lambda: app.set_ai_message("Buscando IA local…"))
             saved = prefs.get("llm_choice")
-            polisher.refresh(preferred=tuple(saved) if saved else None)
+            # LM Studio's server port is configurable (Bionic uses 1235, not 1234):
+            # ask `lms status` instead of guessing.
+            lm_url = _lmstudio_url() if _lms_path() else ""
+            polisher.refresh(
+                preferred=tuple(saved) if saved else None,
+                extra=[("LM Studio", lm_url)] if lm_url else None,
+            )
             if polisher.available:
                 labels = [f"{name} · {model}" for name, model in polisher.choices()]
                 current = polisher.label
@@ -295,6 +301,25 @@ def _lms_path() -> str:
 
     path = os.path.join(os.path.expanduser("~"), ".lmstudio", "bin", "lms.exe")
     return path if os.path.isfile(path) else ""
+
+
+def _lmstudio_url() -> str:
+    """Base URL of LM Studio's server if `lms status` says it's on, else ""."""
+    import re
+    import subprocess
+
+    lms = _lms_path()
+    if not lms:
+        return ""
+    try:
+        out = subprocess.run(
+            [lms, "status"], capture_output=True, text=True, timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    match = re.search(r"Server:\s*ON\s*\(port:\s*(\d+)\)", out)
+    return f"http://127.0.0.1:{match.group(1)}/v1" if match else ""
 
 
 def _start_lmstudio_server() -> bool:

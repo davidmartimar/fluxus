@@ -96,11 +96,23 @@ def chat(
         "stream": False,
     }
     if server.is_local:
-        # Reasoning ("thinking") models would spend seconds thinking before every
-        # cleanup. Servers that understand this switch turn it off; others ignore
-        # unknown fields. Never sent to cloud APIs, which may reject unknown fields.
+        # Reasoning ("thinking") models would otherwise spend the whole token budget
+        # thinking (and return empty content) before every cleanup. LM Studio honours
+        # `reasoning_effort: "none"` (measured: 16 s & empty → 1.4 s); llama.cpp/vLLM
+        # use `chat_template_kwargs`. Never sent to cloud APIs, which reject unknown
+        # or unsupported fields.
+        body["reasoning_effort"] = "none"
         body["chat_template_kwargs"] = {"enable_thinking": False}
-    data = _request("POST", f"{server.base_url}/chat/completions", server.api_key, body, timeout)
+    url = f"{server.base_url}/chat/completions"
+    try:
+        data = _request("POST", url, server.api_key, body, timeout)
+    except LLMError as exc:
+        if not (server.is_local and "HTTP 400" in str(exc)):
+            raise
+        # A server that rejects those optional fields: retry once without them.
+        body.pop("reasoning_effort", None)
+        body.pop("chat_template_kwargs", None)
+        data = _request("POST", url, server.api_key, body, timeout)
     try:
         content = data["choices"][0]["message"].get("content") or ""
     except (KeyError, IndexError, TypeError) as exc:

@@ -84,11 +84,19 @@ class Polisher:
 
     # ── Discovery / selection ────────────────────────────────────────────────
 
-    def refresh(self, preferred: Optional[tuple[str, str]] = None) -> None:
+    def refresh(
+        self,
+        preferred: Optional[tuple[str, str]] = None,
+        extra: Optional[list[tuple[str, str]]] = None,
+    ) -> None:
         """Probe servers and pick one. `preferred` = (server name, model) saved from
-        the user's last choice; otherwise FLUXUS_LLM_MODEL, otherwise the first model."""
-        servers = client.discover(
-            settings.LLM_LOCAL_CANDIDATES, settings.LLM_BASE_URL, settings.LLM_API_KEY)
+        the user's last choice; otherwise FLUXUS_LLM_MODEL, otherwise the first model.
+        `extra` = (name, url) servers known to be running (e.g. LM Studio on the port
+        `lms status` reports); they replace a default candidate with the same name."""
+        candidates = list(settings.LLM_LOCAL_CANDIDATES)
+        for name, url in extra or []:
+            candidates = [c for c in candidates if c[0] != name] + [(name, url)]
+        servers = client.discover(candidates, settings.LLM_BASE_URL, settings.LLM_API_KEY)
         with self._lock:
             self.servers = servers
             self.server, self.model = self._choose(servers, preferred)

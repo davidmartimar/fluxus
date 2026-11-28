@@ -151,7 +151,8 @@ class FakeLLMServer:
     Every request body is recorded in `requests`.
     """
 
-    def __init__(self, models=("model-a", "text-embedding-x", "model-b"), reply=None):
+    def __init__(self, models=("model-a", "text-embedding-x", "model-b"), reply=None,
+                 reject_fields=()):
         import json
         import threading
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -159,6 +160,8 @@ class FakeLLMServer:
         self.models = list(models)
         self.reply = reply if reply is not None else (lambda text: text)
         self.requests: list[dict] = []
+        # Body fields this server refuses with HTTP 400 (like a strict server would).
+        self.reject_fields = tuple(reject_fields)
         server = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -184,6 +187,8 @@ class FakeLLMServer:
                 body = json.loads(self.rfile.read(length) or b"{}")
                 body["_auth"] = self.headers.get("Authorization")
                 server.requests.append(body)
+                if any(f in body for f in server.reject_fields):
+                    return self._send(400, {"error": "unrecognized field"})
                 dictation = body["messages"][-1]["content"]
                 dictation = dictation.removeprefix("<dictado>").removesuffix("</dictado>")
                 reply = server.reply

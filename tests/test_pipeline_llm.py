@@ -134,16 +134,36 @@ def test_no_ai_found_then_click_searches_again(env, monkeypatch):
     env.run(scenario)
 
 
+def test_lm_studio_on_a_non_default_port_is_found_via_lms_status(env, monkeypatch):
+    """Bionic's LM Studio server listens on 1235, not 1234: the port must come from
+    `lms status`, not from the default candidate list."""
+    server = FakeLLMServer()
+    monkeypatch.setattr(main, "_lms_path", lambda: "C:/lms.exe")
+    monkeypatch.setattr(main, "_lmstudio_url", lambda: server.url)   # "Server: ON (port: N)"
+    monkeypatch.setattr(settings, "LLM_LOCAL_CANDIDATES",
+                        [("LM Studio", "http://127.0.0.1:9/v1")])      # default port: nothing
+
+    def scenario(app):
+        yield 0.5
+        assert ai_text(app) == "🧠 LM Studio · model-a ▾"
+
+    try:
+        env.run(scenario)
+    finally:
+        server.close()
+
+
 def test_lm_studio_off_is_offered_and_started_on_click(env, monkeypatch):
     started = []
     server_box = {}
 
     def fake_start():
-        server_box["s"] = FakeLLMServer()
-        monkeypatch.setattr(settings, "LLM_LOCAL_CANDIDATES", [("LM Studio", server_box["s"].url)])
+        server_box["s"] = FakeLLMServer()           # comes up on a random port…
         started.append(True)
         return True
 
+    # …which only `lms status` knows about, once the server is on.
+    monkeypatch.setattr(main, "_lmstudio_url", lambda: server_box["s"].url if started else "")
     monkeypatch.setattr(main, "_lms_path", lambda: "C:/lms.exe")
     monkeypatch.setattr(main, "_start_lmstudio_server", fake_start)
 
