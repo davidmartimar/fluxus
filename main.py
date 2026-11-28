@@ -25,6 +25,7 @@ def main() -> None:
     from src.stt import create_engine
     from src.prefs import Prefs
     from src.llm import Polisher, clean
+    from src.commands import Actions, load_user_commands, parse as parse_command
 
     # Choices made in the UI last time; they override .env defaults.
     prefs = Prefs()
@@ -244,6 +245,9 @@ def main() -> None:
             app.notify_error(f"Micrófono no disponible: {error[0]}")
             app.set_idle()
 
+    commands = Actions()
+    commands_file = settings.APP_DIR / "commands.json"
+
     def on_record_stop() -> None:
         if not recorder.is_recording:
             # start() failed and already reported the error.
@@ -261,6 +265,16 @@ def main() -> None:
                 text = stt.transcribe(audio)
             except Exception as exc:
                 app.notify_error(str(exc))
+                return
+
+            # "Comando, abre YouTube" → run it locally instead of pasting anything.
+            command = (
+                parse_command(text, settings.COMMAND_TRIGGERS) if settings.COMMANDS_ENABLED else None
+            )
+            if command is not None:
+                commands.user_commands = load_user_commands(commands_file)  # edits apply live
+                outcome = commands.run(command)
+                app.notify_command(text, outcome.message, outcome.ok)
                 return
 
             text = clean(text)  # basic cleanup: always on, free, instant

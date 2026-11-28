@@ -1,0 +1,10 @@
+{
+  "_info": "Copia este archivo como commands.json (junto a .env o a FLUXUS.exe). Di «Comando, abre <alias>». Un valor http(s) se abre en el navegador; cualquier otro se abre como programa o archivo. Tus alias tienen prioridad sobre las webs incluidas.",
+  "open": {
+    "spotify": "C:\\Users\\TU_USUARIO\\AppData\\Roaming\\Spotify\\Spotify.exe",
+    "bloc de notas": "notepad.exe",
+    "calculadora": "calc.exe",
+    "descargas": "C:\\Users\\TU_USUARIO\\Downloads",
+    "intranet": "https://intranet.ejemplo.com"
+  }
+}

@@ -1095,6 +1095,14 @@ class App(ctk.CTk):
         self.set_status("Transcripción lista")
         self._post(lambda: self._flash_compact(_CLR_OK, "✓"))
 
+    def notify_command(self, text: str, message: str, ok: bool) -> None:
+        """A voice command ran (or couldn't): show what was heard and what happened."""
+        self.show_transcript(text)
+        if not ok:
+            self.notify_error(message)
+            return
+        self._post(lambda: (self._apply_status(message), self._flash_compact(_CLR_OK, "⚡")))
+
     def notify_error(self, message: str) -> None:
         """Called by the pipeline on any error."""
         self._post(lambda: self._show_error(message))
