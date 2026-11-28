@@ -25,7 +25,8 @@ def main() -> None:
     from src.stt import create_engine
     from src.prefs import Prefs
     from src.llm import Polisher, clean
-    from src.commands import Actions, load_user_commands, parse as parse_command
+    from src.commands import Actions, Outcome, load_user_commands, parse as parse_command
+    from src.commands.actions import SEARCH_EXAMPLES, STARTER_FILE, catalog, vocabulary_for_ai
 
     # Choices made in the UI last time; they override .env defaults.
     prefs = Prefs()
@@ -249,6 +250,52 @@ def main() -> None:
     commands = Actions()
     commands_file = settings.APP_DIR / "commands.json"
 
+    def reload_user_commands() -> None:
+        # Re-read on every use, so edits to commands.json apply without a restart.
+        commands.user_commands = load_user_commands(commands_file)
+        commands.user_music = load_user_commands(commands_file, "music")
+
+    def interpret_and_run(request: str):
+        """With "Pulir" on, let the AI translate a free-form request into one of the
+        known commands ("quiero escuchar lofi" → "pon musica lofi"). The AI only
+        returns text, which goes through the normal parser: nothing else can run."""
+        if not (app.polish and polisher.available):
+            return None
+        app.set_status("🧠 Interpretando…")
+        canonical = polisher.interpret_command(
+            request, vocabulary_for_ai(commands.user_commands, commands.user_music))
+        command = parse_command(canonical, require_trigger=False) if canonical else None
+        if command is None or command.kind == "unknown":
+            return None
+        outcome = commands.run(command)
+        return Outcome(outcome.ok, f"🧠 {outcome.message}") if outcome.understood else None
+
+    def run_command_text(say: str) -> None:
+        """A command picked from the ☰ menu."""
+        reload_user_commands()
+        command = parse_command(say, require_trigger=False)
+        outcome = commands.run(command) if command else Outcome(False, "Comando vacío")
+        app.notify_command(say, outcome.message, outcome.ok)
+
+    def edit_user_commands() -> None:
+        """Open commands.json in the default editor, creating it on first use from a
+        starter that explains the format (no placeholder aliases that would shadow
+        built-in sites)."""
+        try:
+            if not commands_file.exists():
+                commands_file.write_text(STARTER_FILE, encoding="utf-8")
+            commands.start_file(str(commands_file))  # same opener as the commands (faked in tests)
+        except OSError as exc:
+            app.notify_error(f"No se pudo abrir commands.json: {exc}")
+
+    def command_menu():
+        reload_user_commands()
+        return catalog(commands.user_commands, commands.user_music), SEARCH_EXAMPLES
+
+    app.command_menu = command_menu
+    app.on_run_command = run_command_text
+    app.on_edit_commands = lambda: threading.Thread(target=edit_user_commands, daemon=True).start()
+
     def on_record_stop() -> None:
         if not recorder.is_recording:
             # start() failed and already reported the error.
@@ -275,8 +322,10 @@ def main() -> None:
                 if settings.COMMANDS_ENABLED or app.command_mode else None
             )
             if command is not None:
-                commands.user_commands = load_user_commands(commands_file)  # edits apply live
+                reload_user_commands()
                 outcome = commands.run(command)
+                if not outcome.understood:      # free-form request? ask the AI (if on)
+                    outcome = interpret_and_run(command.spoken or text) or outcome
                 app.notify_command(text, outcome.message, outcome.ok)
                 return
 

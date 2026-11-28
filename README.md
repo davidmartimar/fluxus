@@ -129,13 +129,21 @@ Start the dictation with **"Comando"** (configurable). It is run, never pasted; 
 
 | Say | Does |
 |---|---|
-| "Comando, abre YouTube" / "…abre Gmail" | Opens a built-in site (YouTube, Google, Gmail, Drive, Maps, GitHub, ChatGPT, Claude, Wikipedia, Amazon, Netflix, Spotify, WhatsApp…) |
+| "Comando, abre YouTube" / "…abre Gmail" | Opens a built-in site (YouTube, YouTube Music, Google, Gmail, Outlook, WhatsApp Web, Claude, ChatGPT, Gemini, Drive, Maps, Noticias, GitHub, Wikipedia, Amazon, Netflix, Spotify…) |
+| "Comando, abre la calculadora" / "…descargas" / "…configuración" | Opens a Windows app or folder from a fixed list (calculadora, bloc de notas, explorador, descargas, documentos, escritorio, configuración, administrador de tareas) |
+| "Comando, pon música lofi" / "…ponme a Rosalía" | YouTube search for that music (or your favourite link from `commands.json`) |
 | "Comando, abre elpais.com" / "…abre el país punto com" | Opens that domain |
 | "Comando, busca recetas de paella" | Google search |
 | "Comando, busca en YouTube / Wikipedia / Amazon / GitHub / Maps …" | Search on that site |
 | "Comando, pausa" · "siguiente" · "anterior" · "sube / baja el volumen" · "silencio" | Media keys |
 
-**Your own commands**: copy `commands.example.json` to `commands.json` (next to `.env`, or next to `FLUXUS.exe`) and add aliases under `"open"`. An `http(s)` value opens in the browser; anything else (a program, a folder, a file) is opened by Windows. Your aliases win over the built-in sites, and the file is re-read on every command, so no restart is needed. For safety, FLUXUS only ever opens built-in sites, domains, search URLs, or what you listed in this file: dictated text is never run as a program.
+The site can go first or last: "busca en YouTube gatos" and "busca gatos en YouTube" both search YouTube; "busca en Google…" is Google.
+
+**☰ menu** (next to ⚡): every command grouped by type; click one to run it. It also shows your own aliases and **✏ Editar mis comandos…**, which opens `commands.json` (created on first use).
+
+**AI interpretation** (with *Pulir* on and an AI server found): when a request doesn't match any command, the AI translates it into one — "me apetece algo tranquilo para estudiar" → *pon música lofi*, "qué hora es en Tokio" → *busca qué hora es en Tokio*, "necesito mirar el correo de Outlook" → *abre outlook*. The AI only returns text, which goes through the same parser as anything you say, so it can't run anything the command list doesn't allow; requests outside the list ("borra mis archivos") are answered with *NINGUNA* and nothing happens. The status shows 🧠 when the AI was used.
+
+**Your own commands**: copy `commands.example.json` to `commands.json` (next to `.env`, or next to `FLUXUS.exe`) and add aliases under `"open"` (and favourite music links under `"music"`: "pon música <alias>" opens it directly). An `http(s)` value opens in the browser; anything else (a program, a folder, a file) is opened by Windows. Your aliases win over the built-in sites, and the file is re-read on every command, so no restart is needed. For safety, FLUXUS only ever opens built-in sites, domains, search URLs, or what you listed in this file: dictated text is never run as a program.
 
 ## Troubleshooting
 

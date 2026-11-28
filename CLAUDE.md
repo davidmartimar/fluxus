@@ -53,7 +53,8 @@ src/
   audio/     ← sounddevice recording, in-memory buffer, temp file cleanup
   stt/       ← abstract STT interface; local faster-whisper engine + OpenAI API fallback
   llm/       ← rules.clean() always + optional AI polishing (OpenAI-compatible: local auto-detected or cloud)
-  commands/  ← "Comando, …" → router.parse() (pure) → actions.Actions (browser, commands.json aliases, media keys)
+  commands/  ← "Comando, …" → router.parse() (pure) → actions.Actions (browser, fixed APPS, commands.json
+               aliases + music, media keys); unknown → AI rewrites to a canonical command → parse() again
   clipboard/ ← pyperclip copy + visual notification back to UI
 ```
 
@@ -102,6 +103,7 @@ One PR per layer, in dependency order:
 | `feat/packaging` | PyInstaller .exe build (`packaging/build.py`) | ✅ #11 |
 | `feat/stt-api-fallback` | OpenAI Whisper API fallback | ⏳ |
 | `feat/command-router` | Voice commands: open sites/domains, web & site search, media keys, user aliases in `commands.json`, ⚡ command mode (no trigger word) | ✅ #18 |
+| `feat/command-extras` | Music, Windows apps, "busca X en Y", ☰ command menu, AI interpretation of free-form orders | ✅ #19 |
 | `feat/llm-layer` | Rule-based cleanup + AI polishing via any OpenAI-compatible server (local auto-detect, LM Studio start, fidelity guard, token logging) | ✅ #16 |
 
 Improvements backlog (not tied to a layer):

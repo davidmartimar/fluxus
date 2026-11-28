@@ -19,7 +19,8 @@ from typing import Optional
 # Media actions and the phrases that trigger them (accent-folded, lowercase).
 _MEDIA = {
     "play_pause": ("pausa", "pausar", "para la musica", "reanuda", "reanudar", "continua",
-                   "play", "reproduce", "dale al play", "pon la musica", "quita la pausa"),
+                   "play", "reproduce", "dale al play", "pon la musica", "pon musica",
+                   "quita la pausa"),
     "next": ("siguiente", "siguiente cancion", "pasa de cancion", "salta", "next"),
     "previous": ("anterior", "cancion anterior", "vuelve a la anterior", "previous"),
     "volume_up": ("sube volumen", "sube el volumen", "mas volumen", "subir volumen", "volumen arriba"),
@@ -31,13 +32,22 @@ _MEDIA = {
 
 _OPEN_VERBS = ("abre", "abreme", "abrir", "ve a", "vete a", "entra en", "lanza", "inicia")
 _SEARCH_VERBS = ("busca", "buscame", "buscar", "googlea", "search")
+_MUSIC_VERBS = ("pon", "ponme", "reproduce", "reproduceme", "toca", "escucha", "quiero escuchar",
+                "quiero oir", "me apetece escuchar")
+# What people say between the verb and the music itself.
+_MUSIC_FILLERS = ("un poco de musica", "algo de musica", "musica de", "musica", "canciones de",
+                  "la cancion", "una cancion de", "algo de", "un poco de", "a")
+# Sites you can search in; "internet" means a plain web search.
+_SEARCH_SITES = ("youtube music", "youtube", "google maps", "google", "internet", "wikipedia",
+                 "amazon", "github", "maps")
+_SITE_ALT = "|".join(_SEARCH_SITES)
 
 
 @dataclass(frozen=True)
 class Command:
-    kind: str           # "open" | "search" | "media" | "unknown"
-    arg: str = ""       # open: target name (folded) · search: query · media: action
-    where: str = ""     # search: site to search in ("" = web search)
+    kind: str           # "open" | "search" | "music" | "media" | "unknown"
+    arg: str = ""       # open: target (folded) · search/music: query · media: action
+    where: str = ""     # search: site ("" = web) · music: "genre" if "música …" was said
     spoken: str = ""    # what followed the trigger word, as dictated (for messages)
     raw: str = ""       # open: target before dropping articles ("el pais punto com")
 
@@ -92,15 +102,30 @@ def parse(
 
     after = _strip_prefix(rest, _SEARCH_VERBS)
     if after is not None:
-        where = ""
-        m = re.match(r"(?:en|por) (youtube|google|wikipedia|amazon|github|maps|google maps) (.+)", after)
-        if m:
-            where, after = m.group(1).replace("google maps", "maps"), m.group(2)
-        n_prefix = len(fold(spoken).split()) - len(after.split())
-        query = _drop_words(spoken, n_prefix)
+        where, n_tail = "", 0
+        m = re.match(rf"(?:en|por) ({_SITE_ALT}) (.+)", after)
+        m_end = re.match(rf"(.+?) (?:en|por) ({_SITE_ALT})$", after)
+        if m:                                      # "busca en YouTube gatos"
+            where, after = m.group(1), m.group(2)
+        elif m_end:                                # "busca gatos en YouTube"
+            where, n_tail = m_end.group(2), len(m_end.group(2).split()) + 1
+            after = m_end.group(1)
+        where = {"google maps": "maps", "internet": ""}.get(where, where)
+        n_prefix = len(fold(spoken).split()) - len(after.split()) - n_tail
+        query = _drop_last_words(_drop_words(spoken, n_prefix), n_tail)
         if query:
             return Command("search", query, where=where, spoken=spoken)
         return Command("unknown", spoken=spoken)
+
+    after = _strip_prefix(rest, _MUSIC_VERBS)
+    if after is not None:
+        genre = bool(re.match(r"(un poco de |algo de )|musica\b", after))
+        after = _strip_prefix(after, _MUSIC_FILLERS) or after
+        if after:
+            n_prefix = len(fold(spoken).split()) - len(after.split())
+            query = _drop_words(spoken, n_prefix)
+            if query:
+                return Command("music", query, where="genre" if genre else "", spoken=spoken)
 
     after = _strip_prefix(rest, _OPEN_VERBS)
     if after is not None:
@@ -109,6 +134,14 @@ def parse(
             return Command("open", target, spoken=spoken, raw=after.strip())
 
     return Command("unknown", spoken=spoken)
+
+
+def _drop_last_words(text: str, n: int) -> str:
+    """`text` minus its last `n` words ("gatos en YouTube", 2 → "gatos")."""
+    if n <= 0:
+        return text
+    tokens = re.findall(r"\S+", text)
+    return " ".join(tokens[:-n]).strip(" .,;:!?¡¿\"'«»") if len(tokens) > n else ""
 
 
 def _drop_words(original: str, n: int) -> str:
