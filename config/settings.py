@@ -54,9 +54,31 @@ VAD_THRESHOLD = float(os.getenv("FLUXUS_VAD_THRESHOLD", "0.35"))
 VAD_SPEECH_PAD_MS = int(os.getenv("FLUXUS_VAD_SPEECH_PAD_MS", "600"))
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 
-# --- LLM (OpenAI only) ---
-LLM_ENABLED = os.getenv("FLUXUS_LLM_ENABLED", "false").lower() == "true"
-LLM_MODEL = os.getenv("FLUXUS_LLM_MODEL", "gpt-4o-mini")
+# --- Text polishing ---
+# Basic cleanup (filler sounds like "eh"/"mmm", stuttered words) always runs: free,
+# instant, no AI. On top of that, optional AI polishing through any server that
+# speaks the OpenAI chat API: local (Ollama, LM Studio, llama.cpp, Jan…) or cloud.
+
+# Initial state of the "Pulir" switch in the title bar (AI polishing on/off).
+LLM_ENABLED = os.getenv("FLUXUS_LLM_ENABLED", "true").lower() == "true"
+# Empty = auto-detect a local server on the usual ports (LLM_LOCAL_CANDIDATES).
+# Cloud example: https://api.openai.com/v1 (then set FLUXUS_LLM_API_KEY).
+LLM_BASE_URL = os.getenv("FLUXUS_LLM_BASE_URL", "").strip().rstrip("/")
+# Empty = first chat model the server offers (cloud OpenAI: gpt-4o-mini).
+LLM_MODEL = os.getenv("FLUXUS_LLM_MODEL", "").strip()
+LLM_API_KEY = os.getenv("FLUXUS_LLM_API_KEY", "").strip() or OPENAI_API_KEY
+# Give up on the AI (and paste the basic-cleaned text) after this long.
+try:
+    LLM_TIMEOUT_SECONDS = max(1.0, float(os.getenv("FLUXUS_LLM_TIMEOUT_SECONDS", "10")))
+except ValueError:
+    LLM_TIMEOUT_SECONDS = 10.0
+# (name, base URL) of local servers probed when LLM_BASE_URL is empty, in order.
+LLM_LOCAL_CANDIDATES = [
+    ("Ollama", "http://127.0.0.1:11434/v1"),
+    ("LM Studio", "http://127.0.0.1:1234/v1"),
+    ("llama.cpp", "http://127.0.0.1:8080/v1"),
+    ("Jan", "http://127.0.0.1:1337/v1"),
+]
 
 # --- Audio ---
 AUDIO_SAMPLE_RATE = 16000  # Hz — optimal for Whisper

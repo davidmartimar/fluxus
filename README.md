@@ -17,7 +17,7 @@ Press a hotkey → speak → text is transcribed and copied to your clipboard, r
 - **Global hotkey** — trigger recording from any application (`Ctrl+Shift+Space` by default)
 - **Local STT** — transcription via [faster-whisper](https://github.com/SYSTRAN/faster-whisper); runs on NVIDIA (CUDA), or CPU on any machine
 - **API fallback** — OpenAI Whisper API when local inference is not desired
-- **LLM refinement** *(optional)* — cleans filler words and fixes grammar via OpenAI (gpt-4o-mini)
+- **Text polishing** — a free, offline basic cleanup always removes hesitation sounds ("eh", "mmm") and stuttered words. With the *Pulir* switch on, an AI also removes fillers and fixes punctuation, using **any OpenAI-compatible server**: local and free (Ollama, LM Studio, llama.cpp, Jan… detected automatically, pick the model in the 🧠 row) or a paid API. If the AI is slow, fails, or answers instead of cleaning, your basic-cleaned text is pasted instead
 - **Command router** — keyword-triggered local actions (e.g. "Comando: Abre Youtube") bypass the LLM and run Python scripts directly
 - **Auto-clipboard & auto-paste** — result is copied automatically and, with the *Pegar* switch on, pasted straight into the window you were working in
 - **Portable** — distributed as a self-contained folder with `FLUXUS.exe` (PyInstaller); no Python needed
@@ -98,12 +98,15 @@ Choices you make in the widget (microphone, CPU/GPU, *Pegar*, compact mode, wind
 | `FLUXUS_VAD_THRESHOLD` | `0.35` | Silence filter sensitivity (lower keeps softer speech) |
 | `FLUXUS_VAD_SPEECH_PAD_MS` | `600` | Padding kept around speech so word starts aren't clipped |
 | `FLUXUS_WHISPER_DEVICE` | `auto` | `auto` (CUDA if available, else CPU) · `cuda` · `cpu` |
-| `FLUXUS_LLM_ENABLED` | `false` | Enable LLM text refinement via OpenAI |
-| `FLUXUS_LLM_MODEL` | `gpt-4o-mini` | OpenAI model for LLM refinement |
+| `FLUXUS_LLM_ENABLED` | `true` | Initial state of the *Pulir* switch (AI polishing) |
+| `FLUXUS_LLM_BASE_URL` | *(auto)* | OpenAI-compatible server. Empty = auto-detect a local one (Ollama `:11434`, LM Studio `:1234`, llama.cpp `:8080`, Jan `:1337`). E.g. `https://api.openai.com/v1` |
+| `FLUXUS_LLM_MODEL` | *(auto)* | Model to use. Empty = the one picked in the 🧠 row, else the server's first model (`gpt-4o-mini` on OpenAI) |
+| `FLUXUS_LLM_API_KEY` | — | Key for a paid API (falls back to `OPENAI_API_KEY`) |
+| `FLUXUS_LLM_TIMEOUT_SECONDS` | `10` | Paste the basic-cleaned text if the AI takes longer |
 | `FLUXUS_HOTKEY` | `ctrl+shift+space` | Global hotkey to toggle recording |
 | `FLUXUS_AUTO_PASTE` | `true` | Initial state of the *Pegar* switch: paste the transcript into the previous window (it is always copied too) |
 | `FLUXUS_MAX_RECORDING_SECONDS` | `120` | Recording stops and is transcribed automatically after this many seconds (countdown in the last 10 s). `0` = no limit |
-| `OPENAI_API_KEY` | — | Required for `api` STT engine or LLM refinement |
+| `OPENAI_API_KEY` | — | Required for the `api` STT engine |
 
 ### GPU support
 
@@ -116,6 +119,9 @@ Choices you make in the widget (microphone, CPU/GPU, *Pegar*, compact mode, wind
 ---
 
 ## Troubleshooting
+
+**The 🧠 row says "Sin IA local" / "LM Studio apagado".**
+No AI server is running. Start Ollama, or LM Studio's server (click the row and FLUXUS starts it with `lms server start`, or run it yourself), then click the row to search again. Dictation still works without it: you get the basic cleanup.
 
 **"El micrófono no responde" / "El audio de Windows no responde", or your mic is missing from the list.**
 Windows' audio service is stopped or stuck; every app that opens a mic is affected, not just FLUXUS. A quick sign: only *WDM-KS* devices are listed. Reboot, or in an **administrator** PowerShell run `Restart-Service Audiosrv -Force`. Check with Windows' Voice Recorder that recording works again.
@@ -132,7 +138,7 @@ src/
   ui/        ← CustomTkinter floating widget
   audio/     ← sounddevice recording & temp buffer management
   stt/       ← STT interface; faster-whisper (local) + OpenAI (fallback)
-  llm/       ← optional LLM refinement + cost tracking (OpenAI)
+  llm/       ← basic cleanup (rules) + optional AI polishing via any OpenAI-compatible server
   commands/  ← keyword command dispatcher
   clipboard/ ← pyperclip copy + UI notification
 ```

@@ -244,7 +244,8 @@ def test_compact_mode_full_cycle(app):
         app.set_compact(True); yield 0.2
         assert app.compact and app.winfo_width() == round(64 * s)
         # Appears where the full view's record button was.
-        expected = (fx + round((150 - 32) * s), fy + round((255 - 32) * s))
+        expected = (fx + round((app_mod._FULL_RECORD_CX - app_mod._COMPACT_W / 2) * s),
+                    fy + round((app_mod._FULL_RECORD_CY - app_mod._COMPACT_H / 2) * s))
         assert (app.winfo_x(), app.winfo_y()) == expected
         assert changes[-1]["compact"] is True and glyph(app) == "●"
 
@@ -270,7 +271,7 @@ def test_compact_mode_full_cycle(app):
         # Right-click expands back to the full view at its own position.
         app._compact_btn.event_generate("<Button-3>"); yield 0.2
         assert not app.compact and (app.winfo_x(), app.winfo_y()) == (fx, fy)
-        assert app.winfo_width() == round(300 * s)
+        assert app.winfo_width() == round(app_mod._FULL_W * s)
         assert changes[-1]["compact"] is False
 
     run_scenario(app, scenario())

@@ -24,6 +24,7 @@ def main() -> None:
     from src.audio import Recorder, default_input_device, list_input_devices
     from src.stt import create_engine
     from src.prefs import Prefs
+    from src.llm import Polisher, clean
 
     # Choices made in the UI last time; they override .env defaults.
     prefs = Prefs()
@@ -81,12 +82,76 @@ def main() -> None:
     app.on_device_change = change_device
     # Polled by the UI while recording: drives the level meter, timer and max length.
     app.recording_probe = lambda: (recorder.level, recorder.elapsed_seconds)
-    app.on_ui_change = lambda changes: prefs.update(**changes)
+    # ── AI polishing: find a server in the background, never block the UI ─────
+    polisher = Polisher()
+    ai_busy = threading.Lock()          # one scan / server start at a time
+    ai_action = ["scan"]                # what clicking the AI row does when empty
+
+    def warm_up() -> None:
+        if app.polish and polisher.available:
+            threading.Thread(target=polisher.warmup, name="fluxus-llm-warmup", daemon=True).start()
+
+    def find_ai() -> None:
+        if not ai_busy.acquire(blocking=False):
+            return
+        try:
+            app.call_soon(lambda: app.set_ai_message("Buscando IA local…"))
+            saved = prefs.get("llm_choice")
+            # LM Studio's server port is configurable (Bionic uses 1235, not 1234):
+            # ask `lms status` instead of guessing.
+            lm_url = _lmstudio_url() if _lms_path() else ""
+            polisher.refresh(
+                preferred=tuple(saved) if saved else None,
+                extra=[("LM Studio", lm_url)] if lm_url else None,
+            )
+            if polisher.available:
+                labels = [f"{name} · {model}" for name, model in polisher.choices()]
+                current = polisher.label
+                app.call_soon(lambda: app.set_ai_choices(labels, current))
+                warm_up()
+            elif _lms_path():
+                ai_action[0] = "start"
+                app.call_soon(lambda: app.set_ai_message(
+                    "LM Studio apagado · clic para encender", warn=True))
+            else:
+                ai_action[0] = "scan"
+                app.call_soon(lambda: app.set_ai_message("Sin IA local · clic para buscar"))
+        finally:
+            ai_busy.release()
+
+    def start_lmstudio_then_find() -> None:
+        app.call_soon(lambda: app.set_ai_message("Encendiendo LM Studio…"))
+        app.set_status("Encendiendo el servidor de LM Studio…")
+        ok = _start_lmstudio_server()
+        if not ok:
+            app.notify_error("No se pudo encender LM Studio")
+        find_ai()
+
+    def on_ai_action() -> None:
+        target = start_lmstudio_then_find if ai_action[0] == "start" else find_ai
+        threading.Thread(target=target, name="fluxus-llm-find", daemon=True).start()
+
+    def on_ai_change(label: str) -> None:
+        name, _, model = label.partition(" · ")
+        if polisher.select(name, model):
+            prefs.update(llm_choice=[name, model])
+            warm_up()
+
+    def on_ui_change(changes: dict) -> None:
+        prefs.update(**changes)
+        if changes.get("polish"):
+            warm_up()
+
+    app.on_ai_action = on_ai_action
+    app.on_ai_change = on_ai_change
+    app.on_ui_change = on_ui_change
+    threading.Thread(target=find_ai, name="fluxus-llm-find", daemon=True).start()
     app.apply_ui_prefs(
         auto_paste=prefs.get("auto_paste"),
         compact=prefs.get("compact"),
         full_pos=prefs.get("full_pos"),
         compact_pos=prefs.get("compact_pos"),
+        polish=prefs.get("polish"),
     )
 
     # Remembers the window you were in, so the transcript can be pasted back there.
@@ -197,9 +262,19 @@ def main() -> None:
                 app.notify_error(str(exc))
                 return
 
+            text = clean(text)  # basic cleanup: always on, free, instant
             if not text:
                 app.notify_error("Sin texto")
                 return
+
+            note = ""
+            if app.polish and polisher.available:
+                app.set_status("Puliendo…")
+                polished = polisher.polish(text)
+                text = polished.text
+                if polished.reason:  # AI unavailable/slow/rejected → basic-cleaned text
+                    note = " · sin pulir"
+                    print(f"[FLUXUS llm] not polished: {polished.reason}")
 
             app.notify_done(text)
             try:
@@ -208,7 +283,7 @@ def main() -> None:
                 app.notify_error(f"Copia fallida: {exc}")
                 return
             app.set_status(
-                "✓ Pegado" if result is Delivery.PASTED else "✓ Copiado al portapapeles"
+                ("✓ Pegado" if result is Delivery.PASTED else "✓ Copiado al portapapeles") + note
             )
         finally:
             audio.clear()
@@ -218,6 +293,52 @@ def main() -> None:
     app.on_record_stop = on_record_stop
 
     app.run()
+
+
+def _lms_path() -> str:
+    """LM Studio's CLI, if installed (used to offer starting its local server)."""
+    import os
+
+    path = os.path.join(os.path.expanduser("~"), ".lmstudio", "bin", "lms.exe")
+    return path if os.path.isfile(path) else ""
+
+
+def _lmstudio_url() -> str:
+    """Base URL of LM Studio's server if `lms status` says it's on, else ""."""
+    import re
+    import subprocess
+
+    lms = _lms_path()
+    if not lms:
+        return ""
+    try:
+        out = subprocess.run(
+            [lms, "status"], capture_output=True, text=True, timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    match = re.search(r"Server:\s*ON\s*\(port:\s*(\d+)\)", out)
+    return f"http://127.0.0.1:{match.group(1)}/v1" if match else ""
+
+
+def _start_lmstudio_server() -> bool:
+    """`lms server start` (only on the user's click). True if it reported success."""
+    import subprocess
+
+    lms = _lms_path()
+    if not lms:
+        return False
+    try:
+        result = subprocess.run(
+            [lms, "server", "start"], capture_output=True, text=True, timeout=60,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"[FLUXUS llm] lms server start failed: {exc}")
+        return False
+    print(f"[FLUXUS llm] lms server start → {result.returncode}: {result.stdout.strip()[:200]}")
+    return result.returncode == 0
 
 
 def run(single_instance: bool = True) -> int:
