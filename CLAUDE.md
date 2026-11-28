@@ -115,3 +115,8 @@ Improvements backlog (not tied to a layer):
 | `feat/recording-feedback` | Mic level meter while recording (bar / compact ring), elapsed timer, countdown + configurable max recording length | ✅ #14 |
 | `feat/polish-levels` | "Suave" / "A fondo" cleanup levels (prompt + guard per level), toggle next to the 🧠 row | ✅ #17 |
 | `chore/tests` | pytest suite for hardware-free parts (AudioData, device resolution, paste decisions, UI state machine) | ✅ #13 |
+| `feat/ui-language` | Language selector for the app's UI (and Whisper/prompts language to match) | ⏳ |
+| `feat/installer` | Proper Windows installer (Start menu entry, uninstall; e.g. Inno Setup over the PyInstaller build) | ⏳ |
+| `feat/push-to-talk` | Hold a key (e.g. space / the hotkey) to record, release to stop — besides click/toggle | ⏳ |
+| `feat/more-commands` | More built-in voice commands | ⏳ |
+| `feat/compact-command-toggle` | Switch between ⚡ command mode and normal dictation from compact mode | ⏳ |
