@@ -106,6 +106,7 @@ class App(ctk.CTk):
 
         # ── Internal state ────────────────────────────────────────────────────
         self._state = _IDLE
+        self._alive = True  # False once destroy() starts; late worker-thread calls become no-ops
         self._status_seq = 0  # bumped on every status change; lets stale resets bail out
         self._drag_dx = 0
         self._drag_dy = 0
@@ -436,7 +437,7 @@ class App(ctk.CTk):
 
     def _hotkey_pressed(self) -> None:
         # keyboard callbacks fire on a background thread — schedule on main thread
-        self.after(0, self._toggle_record)
+        self._post(self._toggle_record)
 
     # ── Record toggle ─────────────────────────────────────────────────────────
 
@@ -494,7 +495,7 @@ class App(ctk.CTk):
     def set_idle(self) -> None:
         """Return the record button to idle (thread-safe). Call when processing ends
         or when a recording couldn't start."""
-        self.after(0, lambda: self._set_state(_IDLE))
+        self._post(lambda: self._set_state(_IDLE))
 
     # ── Mic picker ────────────────────────────────────────────────────────────
 
@@ -561,7 +562,7 @@ class App(ctk.CTk):
         """Programmatically reflect the active compute mode in the picker.
         choice: 'auto' | 'cuda' | 'cpu'."""
         label = _COMPUTE_REVERSE.get(choice, "Auto")
-        self.after(0, lambda: self._render_compute(label))
+        self._post(lambda: self._render_compute(label))
 
     def _render_compute(self, label: str) -> None:
         self._compute_combo.set(label)
@@ -749,9 +750,20 @@ class App(ctk.CTk):
 
     # ── Public API ────────────────────────────────────────────────────────────
 
+    def _post(self, fn: Callable[[], None]) -> None:
+        """Run `fn` on the Tk main thread. Safe to call from any thread, including
+        after the window was closed (e.g. the model warm-up finishing late):
+        then it's silently dropped instead of raising in the worker thread."""
+        if not self._alive:
+            return
+        try:
+            self.after(0, fn)
+        except (RuntimeError, tk.TclError):
+            pass  # main loop gone / interpreter torn down
+
     def set_status(self, text: str) -> None:
         """Update the status label (thread-safe)."""
-        self.after(0, lambda: self._apply_status(text))
+        self._post(lambda: self._apply_status(text))
 
     def _apply_status(self, text: str) -> int:
         self._status_seq += 1
@@ -760,11 +772,11 @@ class App(ctk.CTk):
 
     def show_transcript(self, text: str) -> None:
         """Display the transcript in the textbox and enable Copiar (thread-safe)."""
-        self.after(0, lambda: self._render_transcript(text))
+        self._post(lambda: self._render_transcript(text))
 
     def clear_transcript(self) -> None:
         """Clear the transcript textbox and disable Copiar (thread-safe)."""
-        self.after(0, lambda: self._render_transcript(""))
+        self._post(lambda: self._render_transcript(""))
 
     def _render_transcript(self, text: str) -> None:
         self._current_transcript = text
@@ -787,11 +799,11 @@ class App(ctk.CTk):
         """Called by the pipeline when transcription is ready."""
         self.show_transcript(text)
         self.set_status("Transcripción lista")
-        self.after(0, lambda: self._flash_compact(_CLR_OK, "✓"))
+        self._post(lambda: self._flash_compact(_CLR_OK, "✓"))
 
     def notify_error(self, message: str) -> None:
         """Called by the pipeline on any error."""
-        self.after(0, lambda: self._show_error(message))
+        self._post(lambda: self._show_error(message))
 
     def _show_error(self, message: str) -> None:
         seq = self._apply_status(f"✗ {message}")
@@ -806,12 +818,25 @@ class App(ctk.CTk):
         self.after(_ERROR_RESET_MS, reset)
 
     def destroy(self) -> None:
+        if not self._alive:
+            return  # already closed
+        self._alive = False
         try:
             import keyboard  # type: ignore[import]
             keyboard.unhook_all_hotkeys()
         except Exception:
             pass
         self._worker.shutdown(wait=False, cancel_futures=True)
+        # Cancel pending after() callbacks (ours and CustomTkinter's) so they don't
+        # fire against destroyed widgets and print "invalid command name" errors.
+        # Cancel at the Tcl level only: tkinter's after_cancel() also deletes the
+        # Python command, and destroy() below then fails deleting it again —
+        # leaving the window alive and mainloop() hanging.
+        try:
+            for after_id in self.tk.splitlist(self.tk.call("after", "info")):
+                self.tk.call("after", "cancel", after_id)
+        except Exception:
+            pass
         super().destroy()
 
     def run(self) -> None:

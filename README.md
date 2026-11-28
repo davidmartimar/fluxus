@@ -53,6 +53,16 @@ python main.py
 
 ---
 
+## Running the tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest                 # full suite, ~20 s (briefly opens test windows)
+python -m pytest -m "not gui"    # unit tests only
+```
+
+Tests never touch your real clipboard, global hotkeys or saved preferences, and never send real keystrokes.
+
 ## Building the .exe
 
 ```bash

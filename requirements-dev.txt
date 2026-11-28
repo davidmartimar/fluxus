@@ -1,4 +1,7 @@
 -r requirements.txt
 
+# Tests (pytest)
+pytest>=8.0
+
 # Packaging (packaging/build.py)
 pyinstaller>=6.16.0  # first release with Python 3.14 support

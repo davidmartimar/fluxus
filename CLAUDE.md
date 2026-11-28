@@ -14,10 +14,26 @@ pip install -r requirements.txt
 # Run the app
 python main.py
 
-# Build the Windows distributable (dist\FLUXUS\FLUXUS.exe); --zip to also archive it
+# Dev tools (pytest, PyInstaller)
 pip install -r requirements-dev.txt
+
+# Run the test suite (~20 s; opens short-lived Tk windows for the gui tests)
+python -m pytest
+python -m pytest -m "not gui"      # unit tests only, no windows
+
+# Build the Windows distributable (dist\FLUXUS\FLUXUS.exe); --zip to also archive it
 python packaging\build.py
 ```
+
+### Tests
+
+`tests/` covers everything that doesn't need real hardware. `tests/conftest.py` makes every
+test hermetic: fake `keyboard` (no global hotkeys or real keystrokes), fake `pyperclip`
+(user clipboard untouched) and prefs in a temp dir. GUI/pipeline tests drive the real
+Tk app through `tests/helpers.run_scenario`, a generator stepped inside `mainloop()`
+(needed because worker threads talk to the UI via `after()`); failed asserts inside
+the loop are re-raised to pytest. Never test auto-paste with real keystrokes — Windows
+may keep the user's own window in front, and the paste goes there.
 
 In the packaged build `.env` is read from next to `FLUXUS.exe` (`settings.APP_DIR`), and
 stdout/stderr go to `%LOCALAPPDATA%\FLUXUS\fluxus.log` (`src/runtime.py`).
@@ -49,7 +65,7 @@ src/
 ## Configuration
 
 All tuneable values are in `config/settings.py`, read from environment variables.
-Copy `.env.example` (to be created) to `.env` and fill in API keys — never commit `.env`.
+Copy `.env.example` to `.env` and fill in API keys — never commit `.env`.
 
 Key settings:
 - `FLUXUS_STT_ENGINE`: `local` (default) or `api`
@@ -84,4 +100,4 @@ Improvements backlog (not tied to a layer):
 | `feat/persist-settings` | Remember mic, compute device, "Pegar" switch and window position between sessions (`src/prefs.py` → `%LOCALAPPDATA%\FLUXUS\prefs.json`) | ✅ #12 |
 | `feat/compact-mode` | Collapse the widget to a minimal floating record button (— in the title bar; click = record, drag = move, right-click = expand); status shown via button colour | ✅ #12 |
 | `feat/recording-feedback` | Mic level meter while recording + configurable max recording length | ⏳ |
-| `chore/tests` | pytest suite for hardware-free parts (AudioData, device resolution, paste decisions, UI state machine) | ⏳ |
+| `chore/tests` | pytest suite for hardware-free parts (AudioData, device resolution, paste decisions, UI state machine) | ✅ #13 |
