@@ -35,6 +35,9 @@ Tk app through `tests/helpers.run_scenario`, a generator stepped inside `mainloo
 the loop are re-raised to pytest. Never test auto-paste with real keystrokes — Windows
 may keep the user's own window in front, and the paste goes there.
 
+CI: `.github/workflows/tests.yml` runs the full suite (GUI tests included) on
+`windows-latest` with Python 3.14 for every PR and every push to `main`.
+
 In the packaged build `.env` is read from next to `FLUXUS.exe` (`settings.APP_DIR`), and
 stdout/stderr go to `%LOCALAPPDATA%\FLUXUS\fluxus.log` (`src/runtime.py`).
 

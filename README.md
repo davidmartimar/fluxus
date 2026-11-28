@@ -1,5 +1,7 @@
 # フ FLUXUS
 
+[![Tests](https://github.com/davidmartimar/fluxus/actions/workflows/tests.yml/badge.svg)](https://github.com/davidmartimar/fluxus/actions/workflows/tests.yml)
+
 A privacy-oriented, minimalist desktop widget for voice-to-text transcription with optional AI refinement.
 
 Press a hotkey → speak → text is transcribed and copied to your clipboard, ready to paste anywhere.
