@@ -61,6 +61,14 @@ LLM_MODEL = os.getenv("FLUXUS_LLM_MODEL", "gpt-4o-mini")
 # --- Audio ---
 AUDIO_SAMPLE_RATE = 16000  # Hz — optimal for Whisper
 AUDIO_CHANNELS = 1
+# Recording stops by itself (and is transcribed) after this many seconds, in case
+# you forget to stop it. 0 = no limit.
+try:
+    MAX_RECORDING_SECONDS = max(0, int(os.getenv("FLUXUS_MAX_RECORDING_SECONDS", "120")))
+except ValueError:
+    MAX_RECORDING_SECONDS = 120
+# The record button counts down during the last seconds before the limit.
+RECORDING_WARN_SECONDS = 10
 
 # --- UI ---
 HOTKEY = os.getenv("FLUXUS_HOTKEY", "ctrl+shift+space")

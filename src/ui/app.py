@@ -10,6 +10,9 @@ The transcript stays visible until the next recording starts. The pipeline copie
 Compact mode (— in the title bar) shrinks the window to a single round record button:
 click = record/stop, drag = move, right-click = back to the full view. The button colour
 shows the state (idle / recording / processing) and flashes on success or error.
+While recording, a level meter (bar in the full view, ring in compact mode) shows the
+mic is picking up sound, the record button shows the elapsed time, and recording stops
+by itself at settings.MAX_RECORDING_SECONDS (counting down during the last seconds).
 on_record_start / on_record_stop run in order on a single background worker thread,
 so a quick start→stop can never overtake each other.
 External layers (audio, STT, etc.) wire in via the callback properties:
@@ -20,12 +23,15 @@ External layers (audio, STT, etc.) wire in via the callback properties:
     app.on_device_change — called with the new device index when the user picks a mic
     app.on_compute_change — called with 'auto'|'cuda'|'cpu' when the user picks a compute target
     app.on_copy          — called with the transcript text when the user clicks Copiar
+    app.recording_probe  — optional () -> (level 0..1, elapsed seconds), polled while
+                           recording to drive the level meter, timer and max length
     app.on_ui_change     — called with a dict of UI preferences that changed
                            (auto_paste, compact, full_pos, compact_pos) so they can be saved
 """
 
 from __future__ import annotations
 
+import time
 import tkinter as tk
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -66,12 +72,16 @@ _CLR_TRANSPARENT = "#010203"
 # Logical (unscaled) sizes; CTk multiplies them by the DPI scaling factor.
 _FULL_W, _FULL_H = 300, 285
 _COMPACT_W, _COMPACT_H = 64, 64
-_COMPACT_BTN = 56
+_COMPACT_CIRCLE = 52   # button diameter; the rest of the 64 px is room for the level ring
+_RING_MAX_GROW = 5     # px the level ring grows outwards at full volume
 # Where the record button sits inside the full view (centre, logical px) — the
 # compact button appears there on first collapse, and vice versa.
 _FULL_RECORD_CX, _FULL_RECORD_CY = 150, 255
 _DRAG_THRESHOLD = 4  # px of movement before a press on the compact button counts as a drag
 _FLASH_MS = 1500
+_METER_MS = 50        # level meter / timer refresh while recording
+_METER_DECAY = 0.8    # falls smoothly instead of flickering between audio blocks
+_CLR_RING = "#ff9a9a"
 
 _COMPUTE_LABELS = {
     "Auto": "auto",
@@ -103,6 +113,7 @@ class App(ctk.CTk):
         self.on_compute_change: Optional[Callable[[str], None]] = None
         self.on_copy: Optional[Callable[[str], None]] = None
         self.on_ui_change: Optional[Callable[[dict], None]] = None
+        self.recording_probe: Optional[Callable[[], tuple[float, float]]] = None
 
         # ── Internal state ────────────────────────────────────────────────────
         self._state = _IDLE
@@ -125,6 +136,11 @@ class App(ctk.CTk):
         self._cdrag: Optional[dict] = None
         self._flash: Optional[tuple[str, str]] = None  # (colour, symbol) while flashing
         self._flash_seq = 0
+        # Recording feedback
+        self._meter_gen = 0           # bumped per recording; stale meter ticks bail out
+        self._meter_level = 0.0
+        self._rec_started = 0.0
+        self._countdown: Optional[int] = None  # seconds left, during the final warning
 
         # ── Load icon ────────────────────────────────────────────────────────
         self._icon_img_large = ctk.CTkImage(
@@ -373,18 +389,33 @@ class App(ctk.CTk):
             corner_radius=8,
             command=self._toggle_record,
         )
-        self._record_btn.grid(row=4, column=0, sticky="ew")
+        self._record_btn.grid(row=5, column=0, sticky="ew")
+
+        # Level meter: thin bar above the record button, moves only while recording.
+        self._level_bar = ctk.CTkProgressBar(
+            body, height=4, corner_radius=2,
+            fg_color=_CLR_SURFACE, progress_color=_CLR_IDLE,
+        )
+        self._level_bar.set(0)
+        self._level_bar.grid(row=4, column=0, sticky="ew", pady=(0, 6))
 
         # Compact mode: a single round button, shown instead of title bar + body.
         # Drawn on a plain Canvas: CTkButton pads its text by the corner radius,
         # which in a fully round 56 px button leaves no room for the symbol.
         s = self._get_window_scaling()
-        d = round(_COMPACT_BTN * s)
+        d = round(_COMPACT_W * s)
         self._compact_btn = tk.Canvas(
             self, width=d, height=d, bg=_CLR_TRANSPARENT,
             highlightthickness=0, bd=0, cursor="hand2",
         )
-        self._compact_circle = self._compact_btn.create_oval(1, 1, d - 1, d - 1, outline="")
+        r = _COMPACT_CIRCLE * s / 2
+        self._compact_center = d / 2
+        self._compact_radius = r
+        # Level ring (behind the circle), hidden unless recording with sound.
+        self._compact_ring = self._compact_btn.create_oval(
+            0, 0, 0, 0, outline=_CLR_RING, width=max(2, round(2 * s)), state="hidden")
+        self._compact_circle = self._compact_btn.create_oval(
+            d / 2 - r, d / 2 - r, d / 2 + r, d / 2 + r, outline="")
         self._compact_glyph = self._compact_btn.create_text(
             d / 2, d / 2, fill="white", font=("Segoe UI Symbol", -round(22 * s), "bold"),
         )
@@ -462,6 +493,11 @@ class App(ctk.CTk):
 
     def _set_state(self, state: str) -> None:
         self._state = state
+        self._countdown = None
+        if state == _RECORDING:
+            self._start_meter()
+        else:
+            self._reset_meter()
         if state == _IDLE:
             self._record_btn.configure(
                 text="● Grabar", fg_color=_CLR_IDLE, hover_color="#cc3333", state="normal"
@@ -496,6 +532,72 @@ class App(ctk.CTk):
         """Return the record button to idle (thread-safe). Call when processing ends
         or when a recording couldn't start."""
         self._post(lambda: self._set_state(_IDLE))
+
+    # ── Recording feedback (level meter, timer, max length) ───────────────────
+
+    def _start_meter(self) -> None:
+        self._meter_gen += 1
+        self._meter_level = 0.0
+        self._rec_started = time.monotonic()
+        gen = self._meter_gen
+        self.after(_METER_MS, lambda: self._meter_tick(gen))
+
+    def _reset_meter(self) -> None:
+        self._meter_gen += 1          # stops any running tick loop
+        self._meter_level = 0.0
+        self._level_bar.set(0)
+        self._compact_btn.itemconfigure(self._compact_ring, state="hidden")
+
+    def _probe(self) -> tuple[float, float]:
+        fallback = (0.0, time.monotonic() - self._rec_started)
+        if self.recording_probe is None:
+            return fallback
+        try:
+            level, elapsed = self.recording_probe()
+            return max(0.0, min(1.0, float(level))), float(elapsed)
+        except Exception:
+            return fallback
+
+    def _meter_tick(self, gen: int) -> None:
+        if not self._alive or gen != self._meter_gen or self._state != _RECORDING:
+            return
+        level, elapsed = self._probe()
+        self._meter_level = max(level, self._meter_level * _METER_DECAY)
+        self._render_meter()
+
+        limit = settings.MAX_RECORDING_SECONDS
+        if limit and elapsed >= limit:
+            self._stop_recording()
+            self.set_status(f"⏱ Límite de {_fmt_time(limit)} alcanzado")
+            return
+
+        left = limit - elapsed if limit else None
+        countdown = (
+            max(1, int(left + 0.999))
+            if left is not None and left <= settings.RECORDING_WARN_SECONDS
+            else None
+        )
+        if countdown != self._countdown:
+            self._countdown = countdown
+            self._render_compact_btn()
+        if countdown is not None:
+            self._record_btn.configure(text=f"■ Detener  ⏱ {countdown}", fg_color=_CLR_WARN,
+                                       hover_color=_CLR_WARN)
+        else:
+            self._record_btn.configure(text=f"■ Detener  {_fmt_time(elapsed)}")
+        self.after(_METER_MS, lambda: self._meter_tick(gen))
+
+    def _render_meter(self) -> None:
+        level = self._meter_level
+        self._level_bar.set(level)
+        if level < 0.05:
+            self._compact_btn.itemconfigure(self._compact_ring, state="hidden")
+            return
+        s = self._get_window_scaling()
+        c = self._compact_center
+        r = self._compact_radius + s + level * _RING_MAX_GROW * s
+        self._compact_btn.coords(self._compact_ring, c - r, c - r, c + r, c + r)
+        self._compact_btn.itemconfigure(self._compact_ring, state="normal")
 
     # ── Mic picker ────────────────────────────────────────────────────────────
 
@@ -687,6 +789,8 @@ class App(ctk.CTk):
             color, symbol = self._flash
             return color, color, symbol
         if self._state == _RECORDING:
+            if self._countdown is not None:
+                return _CLR_WARN, _CLR_WARN, str(self._countdown)
             return _CLR_RECORDING, "#a33030", "■"
         if self._state == _PROCESSING:
             return _CLR_BUSY, _CLR_BUSY, "•••"
@@ -842,3 +946,9 @@ class App(ctk.CTk):
     def run(self) -> None:
         """Start the Tkinter main loop."""
         self.mainloop()
+
+
+def _fmt_time(seconds: float) -> str:
+    """0:07, 1:52 …"""
+    total = max(0, int(seconds))
+    return f"{total // 60}:{total % 60:02d}"

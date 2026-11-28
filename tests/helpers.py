@@ -82,10 +82,19 @@ class FakeRecorder:
     def is_recording(self) -> bool:
         return self._rec
 
+    @property
+    def level(self) -> float:
+        return 0.6 if self._rec else 0.0
+
+    @property
+    def elapsed_seconds(self) -> float:
+        return time.monotonic() - self._started if self._rec else 0.0
+
     def start(self) -> None:
         time.sleep(self.start_delay)
         if self.fail_start:
             raise RuntimeError("PortAudio: device unavailable")
+        self._started = time.monotonic()
         self._rec = True
 
     def stop(self) -> AudioData:

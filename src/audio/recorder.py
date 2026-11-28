@@ -63,6 +63,21 @@ class AudioData:
         self.samples = np.array([], dtype=np.float32)
 
 
+# Level meter range: quieter than _LEVEL_FLOOR_DB shows as empty, louder than
+# _LEVEL_CEIL_DB as full. Normal speech close to a mic sits around -35..-15 dBFS.
+_LEVEL_FLOOR_DB = -60.0
+_LEVEL_CEIL_DB = -10.0
+
+
+def level_from_rms(rms: float) -> float:
+    """Map an RMS amplitude (0..1) to a 0..1 meter value on a dB scale, which
+    matches how loud speech *sounds* far better than a linear scale."""
+    if rms <= 0:
+        return 0.0
+    db = 20.0 * np.log10(rms)
+    return float(np.clip((db - _LEVEL_FLOOR_DB) / (_LEVEL_CEIL_DB - _LEVEL_FLOOR_DB), 0.0, 1.0))
+
+
 def list_input_devices() -> list[tuple[int, str]]:
     """Return [(index, name), ...] for every device that supports microphone input."""
     out: list[tuple[int, str]] = []
@@ -90,6 +105,9 @@ class Recorder:
         self._stream: Optional[sd.InputStream] = None
         self._recording = False
         self._device: Optional[int] = device
+        # Live feedback, written by the audio callback, read by the UI.
+        self._level = 0.0
+        self._frames = 0
 
     # ── Public API ────────────────────────────────────────────────────────────
 
@@ -98,13 +116,15 @@ class Recorder:
         self._device = device
 
     def start(self) -> None:
-        """Begin capturing audio from the configured (or default) microphone."""
-        """Raises (sounddevice.PortAudioError etc.) if the device can't be opened;
+        """Begin capturing audio from the configured (or default) microphone.
+        Raises (sounddevice.PortAudioError etc.) if the device can't be opened;
         in that case the recorder stays idle."""
         if self._recording:
             return
         with self._lock:
             self._chunks.clear()
+            self._frames = 0
+            self._level = 0.0
 
         stream = sd.InputStream(
             device=self._device,
@@ -132,6 +152,7 @@ class Recorder:
             raise RuntimeError("Recorder is not currently recording.")
 
         self._recording = False
+        self._level = 0.0
         if self._stream is not None:
             self._stream.stop()
             self._stream.close()
@@ -150,6 +171,16 @@ class Recorder:
     def is_recording(self) -> bool:
         return self._recording
 
+    @property
+    def level(self) -> float:
+        """Loudness of the latest audio block, 0..1 (dB scale). 0 when idle."""
+        return self._level if self._recording else 0.0
+
+    @property
+    def elapsed_seconds(self) -> float:
+        """Seconds of audio captured so far in the current recording."""
+        return self._frames / settings.AUDIO_SAMPLE_RATE
+
     # ── Internal ──────────────────────────────────────────────────────────────
 
     def _callback(
@@ -164,3 +195,5 @@ class Recorder:
         if self._recording:
             with self._lock:
                 self._chunks.append(indata.copy())
+                self._frames += frames
+            self._level = level_from_rms(float(np.sqrt(np.mean(np.square(indata)))))

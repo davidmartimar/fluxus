@@ -53,6 +53,8 @@ def main() -> None:
         prefs.update(mic_name=device_names.get(index))
 
     app.on_device_change = change_device
+    # Polled by the UI while recording: drives the level meter, timer and max length.
+    app.recording_probe = lambda: (recorder.level, recorder.elapsed_seconds)
     app.on_ui_change = lambda changes: prefs.update(**changes)
     app.apply_ui_prefs(
         auto_paste=prefs.get("auto_paste"),

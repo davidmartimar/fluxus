@@ -13,6 +13,7 @@ Press a hotkey → speak → text is transcribed and copied to your clipboard, r
 - **Floating widget** — borderless, always-on-top window that stays out of the way
 - **Compact mode** — click **—** in the title bar to shrink FLUXUS to a single round record button. Click to record/stop, drag to move, **right-click** to go back to the full view. The colour shows the state: red = ready, dark red ■ = recording, grey ••• = processing, green ✓ = done, amber ! = error
 - **Remembers your choices** — microphone, CPU/GPU, *Pegar* switch, compact mode and window positions are restored on the next launch
+- **Recording feedback** — a level meter (bar, or a ring around the compact button) shows the mic is picking you up, and the record button shows the elapsed time. Recording stops and is transcribed automatically after 2 minutes (configurable), with a countdown during the last 10 seconds
 - **Global hotkey** — trigger recording from any application (`Ctrl+Shift+Space` by default)
 - **Local STT** — transcription via [faster-whisper](https://github.com/SYSTRAN/faster-whisper); runs on NVIDIA (CUDA), or CPU on any machine
 - **API fallback** — OpenAI Whisper API when local inference is not desired
@@ -101,6 +102,7 @@ Choices you make in the widget (microphone, CPU/GPU, *Pegar*, compact mode, wind
 | `FLUXUS_LLM_MODEL` | `gpt-4o-mini` | OpenAI model for LLM refinement |
 | `FLUXUS_HOTKEY` | `ctrl+shift+space` | Global hotkey to toggle recording |
 | `FLUXUS_AUTO_PASTE` | `true` | Initial state of the *Pegar* switch: paste the transcript into the previous window (it is always copied too) |
+| `FLUXUS_MAX_RECORDING_SECONDS` | `120` | Recording stops and is transcribed automatically after this many seconds (countdown in the last 10 s). `0` = no limit |
 | `OPENAI_API_KEY` | — | Required for `api` STT engine or LLM refinement |
 
 ### GPU support
