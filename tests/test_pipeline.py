@@ -131,6 +131,23 @@ def test_mic_failure_is_reported_and_recovers(env):
     env.run(scenario)
 
 
+def test_recording_stops_by_itself_at_the_limit(env, monkeypatch):
+    from config import settings
+
+    monkeypatch.setattr(settings, "MAX_RECORDING_SECONDS", 1)
+
+    def scenario(app):
+        yield 0.2
+        app._toggle_record(); yield 0.3
+        assert app._level_bar.get() > 0.5                    # real recorder probe is wired
+        yield 1.5                                             # no second click
+        assert env.stt.calls == 1
+        assert env.deliveries and env.deliveries[0][0] == "hola 1"
+        assert app._state == "idle"
+
+    env.run(scenario)
+
+
 def test_choices_persist_across_restarts(env, data_dir):
     saved = {}
 

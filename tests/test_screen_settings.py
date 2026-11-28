@@ -40,7 +40,7 @@ def reload_settings(monkeypatch):
 
     monkeypatch.setattr(dotenv, "load_dotenv", lambda *a, **k: None)  # ignore any real .env
     for var in ("FLUXUS_AUTO_PASTE", "FLUXUS_LANGUAGE", "FLUXUS_INITIAL_PROMPT",
-                "FLUXUS_WHISPER_MODEL", "FLUXUS_VAD_THRESHOLD"):
+                "FLUXUS_WHISPER_MODEL", "FLUXUS_VAD_THRESHOLD", "FLUXUS_MAX_RECORDING_SECONDS"):
         monkeypatch.delenv(var, raising=False)
 
     def load(**env):
@@ -71,6 +71,14 @@ def test_prompt_follows_language_and_can_be_disabled(reload_settings):
     assert "how are you" in reload_settings(FLUXUS_LANGUAGE="en").WHISPER_INITIAL_PROMPT
     assert reload_settings(FLUXUS_LANGUAGE="auto").WHISPER_INITIAL_PROMPT == ""
     assert reload_settings(FLUXUS_INITIAL_PROMPT="").WHISPER_INITIAL_PROMPT == ""
+
+
+@pytest.mark.parametrize("raw, expected", [
+    (None, 120), ("300", 300), ("0", 0), ("-5", 0), ("dos minutos", 120),
+])
+def test_max_recording_seconds(reload_settings, raw, expected):
+    env = {} if raw is None else {"FLUXUS_MAX_RECORDING_SECONDS": raw}
+    assert reload_settings(**env).MAX_RECORDING_SECONDS == expected
 
 
 def test_explicit_model_is_stripped(reload_settings):

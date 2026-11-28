@@ -102,6 +102,29 @@ def test_new_recording_starts_empty(fake_sd):
     assert len(r.stop().samples) == 0
 
 
+def test_level_and_elapsed_follow_the_audio(fake_sd):
+    r = Recorder()
+    assert r.level == 0 and r.elapsed_seconds == 0
+    r.start()
+    fake_sd.last.feed([0.0] * 1600)                 # 0.1 s of silence
+    assert r.level == 0
+    fake_sd.last.feed([0.1, -0.1] * 800)            # 0.1 s of speech-level signal
+    assert 0.7 < r.level < 0.9
+    assert r.elapsed_seconds == pytest.approx(0.2)
+    r.stop()
+    assert r.level == 0                              # meter drops when stopped
+    r.start()
+    assert r.elapsed_seconds == 0                    # timer restarts per recording
+
+
+@pytest.mark.parametrize("rms, expected", [
+    (0.0, 0.0), (1e-4, 0.0), (0.001, 0.0),          # silence / noise floor
+    (0.01, 0.4), (0.1, 0.8), (0.32, 1.0), (1.0, 1.0),
+])
+def test_level_scale_is_logarithmic_and_bounded(rms, expected):
+    assert rec_mod.level_from_rms(rms) == pytest.approx(expected, abs=0.01)
+
+
 def test_device_change_applies_to_next_start(fake_sd):
     r = Recorder(device=1)
     r.set_device(4)

@@ -79,6 +79,7 @@ Key settings:
 - `FLUXUS_WHISPER_DEVICE`: `auto` (CUDA → CPU fallback) | `cuda` | `cpu`
 - `FLUXUS_HOTKEY`: default `ctrl+shift+space`
 - `FLUXUS_AUTO_PASTE`: `true` / `false` — initial state of the title-bar "Pegar" switch
+- `FLUXUS_MAX_RECORDING_SECONDS`: auto-stop limit (default `120`, `0` = none); enforced by the UI's meter loop via `app.recording_probe`
 
 ## Branch / PR strategy
 
@@ -102,5 +103,5 @@ Improvements backlog (not tied to a layer):
 |--------|-------|--------|
 | `feat/persist-settings` | Remember mic, compute device, "Pegar" switch and window position between sessions (`src/prefs.py` → `%LOCALAPPDATA%\FLUXUS\prefs.json`) | ✅ #12 |
 | `feat/compact-mode` | Collapse the widget to a minimal floating record button (— in the title bar; click = record, drag = move, right-click = expand); status shown via button colour | ✅ #12 |
-| `feat/recording-feedback` | Mic level meter while recording + configurable max recording length | ⏳ |
+| `feat/recording-feedback` | Mic level meter while recording (bar / compact ring), elapsed timer, countdown + configurable max recording length | ✅ #14 |
 | `chore/tests` | pytest suite for hardware-free parts (AudioData, device resolution, paste decisions, UI state machine) | ✅ #13 |
