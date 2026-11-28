@@ -61,6 +61,12 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 
 # Initial state of the "Pulir" switch in the title bar (AI polishing on/off).
 LLM_ENABLED = os.getenv("FLUXUS_LLM_ENABLED", "true").lower() == "true"
+# Initial cleanup level (toggle next to the 🧠 row):
+#   suave   — only fillers that never mean anything; keeps your words and tone
+#   a fondo — also spoken detours ("quiero decir", "¿cómo te lo digo?") and self-corrections
+POLISH_LEVEL = os.getenv("FLUXUS_POLISH_LEVEL", "suave").strip().lower()
+if POLISH_LEVEL not in ("suave", "a fondo"):
+    POLISH_LEVEL = "suave"
 # Empty = auto-detect a local server on the usual ports (LLM_LOCAL_CANDIDATES).
 # Cloud example: https://api.openai.com/v1 (then set FLUXUS_LLM_API_KEY).
 LLM_BASE_URL = os.getenv("FLUXUS_LLM_BASE_URL", "").strip().rstrip("/")

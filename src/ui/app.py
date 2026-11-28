@@ -139,6 +139,7 @@ class App(ctk.CTk):
         # Plain bools (not Tk vars) so the pipeline thread can read them safely.
         self._auto_paste = settings.AUTO_PASTE
         self._polish = settings.LLM_ENABLED
+        self._polish_level = settings.POLISH_LEVEL
         self._ai_labels: list[str] = []
         # Compact mode. Positions (screen px) are tracked here, not read back via
         # winfo_x(), which is stale until Tk processes pending geometry changes.
@@ -401,6 +402,22 @@ class App(ctk.CTk):
         )
         self._ai_combo.grid(row=0, column=0, sticky="ew")
         self._ai_combo.grid_remove()
+
+        # Cleanup level toggle: "Suave" ↔ "A fondo".
+        self._level_btn = ctk.CTkButton(
+            self._ai_frame,
+            text="",
+            width=58,
+            fg_color=_CLR_SURFACE,
+            hover_color="#3a3a3a",
+            text_color=_CLR_TEXT,
+            font=ctk.CTkFont(family="Segoe UI", size=10),
+            height=22,
+            corner_radius=4,
+            command=self._toggle_polish_level,
+        )
+        self._level_btn.grid(row=0, column=1, sticky="e", padx=(6, 0))
+        self._render_level_btn()
 
         # Transcript area — textbox (selectable, read-only) + Copiar button.
         transcript_frame = ctk.CTkFrame(body, fg_color="transparent")
@@ -802,6 +819,22 @@ class App(ctk.CTk):
         self.set_status("Pulido con IA activado" if self._polish else "Solo limpieza básica")
         self._emit_ui(polish=self._polish)
 
+    def _render_level_btn(self) -> None:
+        self._level_btn.configure(text="A fondo" if self._polish_level == "a fondo" else "Suave")
+
+    def _toggle_polish_level(self) -> None:
+        self._polish_level = "suave" if self._polish_level == "a fondo" else "a fondo"
+        self._render_level_btn()
+        self.set_status(
+            "Limpieza a fondo: también rodeos" if self._polish_level == "a fondo"
+            else "Limpieza suave: solo muletillas")
+        self._emit_ui(polish_level=self._polish_level)
+
+    @property
+    def polish_level(self) -> str:
+        """"suave" | "a fondo" (thread-safe)."""
+        return self._polish_level
+
     @property
     def polish(self) -> bool:
         """Whether AI polishing is on (thread-safe). Basic cleanup always runs."""
@@ -952,6 +985,7 @@ class App(ctk.CTk):
         auto_paste: Optional[bool] = None,
         compact: Optional[bool] = None,
         polish: Optional[bool] = None,
+        polish_level: Optional[str] = None,
         full_pos: Optional[list[int]] = None,
         compact_pos: Optional[list[int]] = None,
     ) -> None:
@@ -962,6 +996,9 @@ class App(ctk.CTk):
                 self._paste_switch.select()
             else:
                 self._paste_switch.deselect()
+        if polish_level in ("suave", "a fondo"):
+            self._polish_level = polish_level
+            self._render_level_btn()
         if polish is not None:
             self._polish = polish
             if polish:

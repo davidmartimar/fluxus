@@ -40,7 +40,8 @@ def reload_settings(monkeypatch):
 
     monkeypatch.setattr(dotenv, "load_dotenv", lambda *a, **k: None)  # ignore any real .env
     for var in ("FLUXUS_AUTO_PASTE", "FLUXUS_LANGUAGE", "FLUXUS_INITIAL_PROMPT",
-                "FLUXUS_WHISPER_MODEL", "FLUXUS_VAD_THRESHOLD", "FLUXUS_MAX_RECORDING_SECONDS"):
+                "FLUXUS_WHISPER_MODEL", "FLUXUS_VAD_THRESHOLD", "FLUXUS_MAX_RECORDING_SECONDS",
+                "FLUXUS_POLISH_LEVEL"):
         monkeypatch.delenv(var, raising=False)
 
     def load(**env):
@@ -71,6 +72,14 @@ def test_prompt_follows_language_and_can_be_disabled(reload_settings):
     assert "how are you" in reload_settings(FLUXUS_LANGUAGE="en").WHISPER_INITIAL_PROMPT
     assert reload_settings(FLUXUS_LANGUAGE="auto").WHISPER_INITIAL_PROMPT == ""
     assert reload_settings(FLUXUS_INITIAL_PROMPT="").WHISPER_INITIAL_PROMPT == ""
+
+
+@pytest.mark.parametrize("raw, expected", [
+    (None, "suave"), ("A fondo", "a fondo"), ("suave", "suave"), ("máximo", "suave"),
+])
+def test_polish_level(reload_settings, raw, expected):
+    env = {} if raw is None else {"FLUXUS_POLISH_LEVEL": raw}
+    assert reload_settings(**env).POLISH_LEVEL == expected
 
 
 @pytest.mark.parametrize("raw, expected", [

@@ -196,3 +196,53 @@ def test_polish_without_server_returns_input():
 def test_warmup_loads_model_with_one_token(polisher, fake_llm):
     polisher.warmup()
     assert fake_llm.requests[-1]["max_tokens"] == 1
+
+
+# ── Cleanup levels ───────────────────────────────────────────────────────────
+
+DEPORTE = ("Vale, vamos a probar a explicar algo súper largo, que, que, que. Quiero decir, "
+           "¿cómo te lo digo? Mira, si vamos a hablar de hacer deporte, lo más importante, "
+           "además de hacer deporte, yo te diría que es, comer. O sea, quiero decir, la dieta "
+           "es súper importante para hacer deporte.")
+# Real output of the user's local model at "a fondo".
+DEPORTE_FONDO = ("Vamos a probar a explicar algo súper largo: si vamos a hablar de hacer deporte, "
+                 "lo más importante, además de hacer deporte, yo te diría que es comer. La dieta "
+                 "es súper importante para hacer deporte.")
+REUNION = ("Bueno, pues nada, te cuento, en plan, que el lunes, no, perdón, el martes, tenemos "
+           "la reunión con el cliente a las diez.")
+
+
+def test_levels_use_their_own_prompt_and_examples():
+    suave, fondo = build_messages("x", "suave"), build_messages("x", "a fondo")
+    assert "corrector" in suave[0]["content"] and len(suave) == 4          # 1 example
+    assert "QUITAR" in fondo[0]["content"] and len(fondo) == 6             # 2 examples
+    assert "sinónimo" in fondo[0]["content"]                               # keep the words
+    assert build_messages("x", "nonsense")[0] == suave[0]                  # unknown → suave
+    for msgs in (suave, fondo):
+        assert "no respondas preguntas" in msgs[0]["content"]
+
+
+@pytest.mark.parametrize("candidate, verdict", [
+    (DEPORTE_FONDO, None),                                                  # detours removed
+    ("Pues nada: el martes tenemos la reunión con el cliente a las diez.", None),
+    ("Te cuento que el martes tenemos la reunión con el cliente a las diez.", None),
+    ("El martes tenemos la reunión.", "la IA cambió el contenido"),         # lost the data
+])
+def test_a_fondo_guard(candidate, verdict):
+    original = DEPORTE if candidate == DEPORTE_FONDO else REUNION
+    assert guard.check(original, candidate, "a fondo") == verdict
+
+
+def test_suave_is_stricter_than_a_fondo():
+    # Cutting the detours is fine at "a fondo" but too much for "suave".
+    assert guard.check(DEPORTE, DEPORTE_FONDO, "a fondo") is None
+    short = "Si vamos a hablar de hacer deporte, lo más importante es comer."
+    assert guard.check(DEPORTE, short, "suave") is not None
+
+
+def test_polish_sends_and_checks_the_level(polisher, fake_llm):
+    fake_llm.reply = lambda text: DEPORTE_FONDO
+    assert polisher.polish(DEPORTE, "a fondo").used_ai
+    assert "QUITAR" in fake_llm.chats[-1]["messages"][0]["content"]
+    polisher.polish(DEPORTE, "suave")
+    assert "corrector" in fake_llm.chats[-1]["messages"][0]["content"]

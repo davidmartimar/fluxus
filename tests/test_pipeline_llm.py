@@ -180,3 +180,24 @@ def test_lm_studio_off_is_offered_and_started_on_click(env, monkeypatch):
     finally:
         if "s" in server_box:
             server_box["s"].close()
+
+
+def test_cleanup_level_toggle_is_used_and_persisted(env, llm, data_dir):
+    def first(app):
+        yield 0.4
+        assert app._level_btn.cget("text") == "Suave"
+        yield from dictate(app, env)
+        assert "corrector" in llm.chats[-1]["messages"][0]["content"]
+        app._toggle_polish_level()
+        assert app._level_btn.cget("text") == "A fondo"
+        yield from dictate(app, env)
+        assert "QUITAR" in llm.chats[-1]["messages"][0]["content"]
+
+    env.run(first)
+    assert Prefs().get("polish_level") == "a fondo"
+
+    def second(app):
+        yield 0.3
+        assert app.polish_level == "a fondo" and app._level_btn.cget("text") == "A fondo"
+
+    env.run(second)
