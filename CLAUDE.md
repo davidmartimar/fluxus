@@ -52,7 +52,7 @@ src/
   ui/        ← CustomTkinter floating widget (borderless, always-on-top, global hotkey)
   audio/     ← sounddevice recording, in-memory buffer, temp file cleanup
   stt/       ← abstract STT interface; local faster-whisper engine + OpenAI API fallback
-  llm/       ← optional LLM refinement via OpenAI (gpt-4o-mini), cost tracking
+  llm/       ← rules.clean() always + optional AI polishing (OpenAI-compatible: local auto-detected or cloud)
   commands/  ← keyword router: "Comando: ..." → local Python handler, bypasses LLM
   clipboard/ ← pyperclip copy + visual notification back to UI
 ```
@@ -61,7 +61,8 @@ src/
 1. Hotkey / button → `audio` starts recording
 2. Stop → raw audio → `stt` (local CUDA or API fallback)
 3. Raw transcript → `commands` router (if keyword match → execute locally and stop)
-4. If no command → optional `llm` refinement
+4. If no command → `llm.clean()` (rules, always) → optional AI polishing; the fidelity guard
+   (`src/llm/guard.py`) falls back to the rule-cleaned text if the AI answers, refuses, adds or cuts
 5. Final text → `clipboard` copy + UI notification
 6. Temp audio purged
 
@@ -74,8 +75,9 @@ Key settings:
 - `FLUXUS_STT_ENGINE`: `local` (default) or `api`
 - `FLUXUS_WHISPER_MODEL`: `tiny` | `base` | `small` | `medium` | `large-v3` | `large-v3-turbo` (unset = `large-v3-turbo` on CUDA, `small` on CPU)
 - `FLUXUS_HOTWORDS` / `FLUXUS_INITIAL_PROMPT`: vocabulary and punctuation-style hints for Whisper
-- `FLUXUS_LLM_ENABLED`: `true` / `false`
-- `FLUXUS_LLM_MODEL`: OpenAI model for refinement (default `gpt-4o-mini`)
+- `FLUXUS_LLM_ENABLED`: initial state of the "Pulir" switch (default `true`)
+- `FLUXUS_LLM_BASE_URL` / `FLUXUS_LLM_MODEL` / `FLUXUS_LLM_API_KEY`: empty = auto-detect a local
+  OpenAI-compatible server (`settings.LLM_LOCAL_CANDIDATES`); tests never probe real servers (conftest)
 - `FLUXUS_WHISPER_DEVICE`: `auto` (CUDA → CPU fallback) | `cuda` | `cpu`
 - `FLUXUS_HOTKEY`: default `ctrl+shift+space`
 - `FLUXUS_AUTO_PASTE`: `true` / `false` — initial state of the title-bar "Pegar" switch
@@ -95,7 +97,7 @@ One PR per layer, in dependency order:
 | `feat/packaging` | PyInstaller .exe build (`packaging/build.py`) | ✅ #11 |
 | `feat/stt-api-fallback` | OpenAI Whisper API fallback | ⏳ |
 | `feat/command-router` | Keyword command dispatcher | ⏳ |
-| `feat/llm-layer` | LLM refinement + cost logging | ⏳ |
+| `feat/llm-layer` | Rule-based cleanup + AI polishing via any OpenAI-compatible server (local auto-detect, LM Studio start, fidelity guard, token logging) | ✅ #16 |
 
 Improvements backlog (not tied to a layer):
 

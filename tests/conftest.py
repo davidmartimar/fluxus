@@ -65,6 +65,21 @@ def fake_clipboard(monkeypatch) -> FakeClipboard:
 
 
 @pytest.fixture(autouse=True)
+def no_real_ai_servers(monkeypatch):
+    """Never probe the user's real local AI servers (or the cloud), and never offer
+    to start LM Studio. Tests that need a server pass a fake one explicitly."""
+    from config import settings
+
+    monkeypatch.setattr(settings, "LLM_LOCAL_CANDIDATES", [])
+    monkeypatch.setattr(settings, "LLM_BASE_URL", "")
+    monkeypatch.setattr(settings, "LLM_MODEL", "")
+    monkeypatch.setattr(settings, "LLM_API_KEY", "")
+    import main
+
+    monkeypatch.setattr(main, "_lms_path", lambda: "")
+
+
+@pytest.fixture(autouse=True)
 def data_dir(monkeypatch, tmp_path) -> Path:
     from config import settings
 

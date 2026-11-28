@@ -25,6 +25,9 @@ External layers (audio, STT, etc.) wire in via the callback properties:
     app.on_copy          — called with the transcript text when the user clicks Copiar
     app.recording_probe  — optional () -> (level 0..1, elapsed seconds), polled while
                            recording to drive the level meter, timer and max length
+    app.on_ai_change     — called with "Server · model" when the user picks an AI model
+    app.on_ai_action     — called when the AI row is clicked with nothing to choose
+                           (search again / start a local server)
     app.on_ui_change     — called with a dict of UI preferences that changed
                            (auto_paste, compact, full_pos, compact_pos) so they can be saved
 """
@@ -71,16 +74,17 @@ _CLR_WARN = "#d08a1f"
 _CLR_TRANSPARENT = "#010203"
 
 # Logical (unscaled) sizes; CTk multiplies them by the DPI scaling factor.
-_FULL_W, _FULL_H = 300, 285
+_FULL_W, _FULL_H = 300, 315
 _COMPACT_W, _COMPACT_H = 64, 64
 _COMPACT_CIRCLE = 52   # button diameter; the rest of the 64 px is room for the level ring
 _RING_MAX_GROW = 5     # px the level ring grows outwards at full volume
 # Where the record button sits inside the full view (centre, logical px) — the
 # compact button appears there on first collapse, and vice versa.
-_FULL_RECORD_CX, _FULL_RECORD_CY = 150, 255
+_FULL_RECORD_CX, _FULL_RECORD_CY = 150, 285
 _DRAG_THRESHOLD = 4  # px of movement before a press on the compact button counts as a drag
 _FLASH_MS = 1500
 _METER_MS = 50        # level meter / timer refresh while recording
+_PUMP_MS = 15         # how often the UI thread runs work posted by other threads
 _METER_DECAY = 0.8    # falls smoothly instead of flickering between audio blocks
 _CLR_RING = "#ff9a9a"
 
@@ -114,11 +118,14 @@ class App(ctk.CTk):
         self.on_compute_change: Optional[Callable[[str], None]] = None
         self.on_copy: Optional[Callable[[str], None]] = None
         self.on_ui_change: Optional[Callable[[dict], None]] = None
+        self.on_ai_change: Optional[Callable[[str], None]] = None
+        self.on_ai_action: Optional[Callable[[], None]] = None
         self.recording_probe: Optional[Callable[[], tuple[float, float]]] = None
 
         # ── Internal state ────────────────────────────────────────────────────
         self._state = _IDLE
         self._alive = True  # False once destroy() starts; late worker-thread calls become no-ops
+        self._calls: "queue.SimpleQueue[Callable[[], None]]" = queue.SimpleQueue()
         self._status_seq = 0  # bumped on every status change; lets stale resets bail out
         self._drag_dx = 0
         self._drag_dy = 0
@@ -129,8 +136,10 @@ class App(ctk.CTk):
         # Why there is no mic to pick (shown in the picker); None = mics available.
         self._mic_problem: Optional[str] = "Buscando micrófonos…"
         self._current_transcript: str = ""
-        # Plain bool (not a Tk var) so the pipeline thread can read it safely.
+        # Plain bools (not Tk vars) so the pipeline thread can read them safely.
         self._auto_paste = settings.AUTO_PASTE
+        self._polish = settings.LLM_ENABLED
+        self._ai_labels: list[str] = []
         # Compact mode. Positions (screen px) are tracked here, not read back via
         # winfo_x(), which is stale until Tk processes pending geometry changes.
         self._compact = False
@@ -161,6 +170,8 @@ class App(ctk.CTk):
         self._build_widgets()
         self._bind_drag()
         self._bind_hotkey()
+        # Work posted from other threads (see _post) is run from here, on the UI thread.
+        self.after(_PUMP_MS, self._pump)
 
     # ── Window setup ─────────────────────────────────────────────────────────
 
@@ -228,6 +239,21 @@ class App(ctk.CTk):
         # Only the title bar drags the window, so selecting transcript text doesn't.
         self._drag_handles = (title_bar, title_label)
 
+        self._polish_switch = ctk.CTkSwitch(
+            title_bar,
+            text="Pulir",
+            width=36,
+            switch_width=26,
+            switch_height=13,
+            font=ctk.CTkFont(family="Segoe UI", size=10),
+            text_color=_CLR_SUBTEXT,
+            progress_color=_CLR_IDLE,
+            command=self._on_polish_toggled,
+        )
+        if self._polish:
+            self._polish_switch.select()
+        self._polish_switch.grid(row=0, column=1, sticky="e", padx=(0, 6))
+
         self._paste_switch = ctk.CTkSwitch(
             title_bar,
             text="Pegar",
@@ -241,7 +267,7 @@ class App(ctk.CTk):
         )
         if self._auto_paste:
             self._paste_switch.select()
-        self._paste_switch.grid(row=0, column=1, sticky="e", padx=(0, 4))
+        self._paste_switch.grid(row=0, column=2, sticky="e", padx=(0, 4))
 
         self._collapse_btn = ctk.CTkButton(
             title_bar,
@@ -255,7 +281,7 @@ class App(ctk.CTk):
             corner_radius=0,
             command=lambda: self.set_compact(True),
         )
-        self._collapse_btn.grid(row=0, column=2, sticky="e")
+        self._collapse_btn.grid(row=0, column=3, sticky="e")
 
         self._close_btn = ctk.CTkButton(
             title_bar,
@@ -269,7 +295,7 @@ class App(ctk.CTk):
             corner_radius=0,
             command=self.destroy,
         )
-        self._close_btn.grid(row=0, column=3, sticky="e")
+        self._close_btn.grid(row=0, column=4, sticky="e")
 
         # Body
         body = ctk.CTkFrame(self, fg_color=_CLR_BG, corner_radius=0)
@@ -346,9 +372,39 @@ class App(ctk.CTk):
         self._compute_combo.grid(row=0, column=0, sticky="ew")
         self._compute_combo.grid_remove()
 
+        # AI picker — server/model used for polishing; same collapse/expand pattern.
+        self._ai_frame = ctk.CTkFrame(body, fg_color="transparent", height=24)
+        self._ai_frame.grid(row=3, column=0, sticky="ew", pady=(0, 8))
+        self._ai_frame.grid_columnconfigure(0, weight=1)
+        self._ai_frame.grid_propagate(False)
+
+        self._ai_btn = ctk.CTkButton(
+            self._ai_frame,
+            text="🧠 Buscando IA local…",
+            fg_color="transparent",
+            hover_color=_CLR_SURFACE,
+            text_color=_CLR_SUBTEXT,
+            font=ctk.CTkFont(family="Segoe UI", size=10),
+            height=22,
+            corner_radius=4,
+            command=self._expand_ai_picker,
+        )
+        self._ai_btn.grid(row=0, column=0, sticky="ew")
+
+        self._ai_combo = ctk.CTkComboBox(
+            self._ai_frame,
+            values=[],
+            font=ctk.CTkFont(family="Segoe UI", size=10),
+            height=22,
+            command=self._on_ai_chosen,
+            state="readonly",
+        )
+        self._ai_combo.grid(row=0, column=0, sticky="ew")
+        self._ai_combo.grid_remove()
+
         # Transcript area — textbox (selectable, read-only) + Copiar button.
         transcript_frame = ctk.CTkFrame(body, fg_color="transparent")
-        transcript_frame.grid(row=3, column=0, sticky="nsew", pady=(0, 8))
+        transcript_frame.grid(row=4, column=0, sticky="nsew", pady=(0, 8))
         transcript_frame.grid_columnconfigure(0, weight=1)
         transcript_frame.grid_rowconfigure(0, weight=1)
 
@@ -380,7 +436,7 @@ class App(ctk.CTk):
         )
         self._copy_btn.grid(row=0, column=1, sticky="ns")
 
-        body.grid_rowconfigure(3, weight=1)
+        body.grid_rowconfigure(4, weight=1)
 
         self._record_btn = ctk.CTkButton(
             body,
@@ -392,7 +448,7 @@ class App(ctk.CTk):
             corner_radius=8,
             command=self._toggle_record,
         )
-        self._record_btn.grid(row=5, column=0, sticky="ew")
+        self._record_btn.grid(row=6, column=0, sticky="ew")
 
         # Level meter: thin bar above the record button, moves only while recording.
         self._level_bar = ctk.CTkProgressBar(
@@ -400,7 +456,7 @@ class App(ctk.CTk):
             fg_color=_CLR_SURFACE, progress_color=_CLR_IDLE,
         )
         self._show_level(0)
-        self._level_bar.grid(row=4, column=0, sticky="ew", pady=(0, 6))
+        self._level_bar.grid(row=5, column=0, sticky="ew", pady=(0, 6))
 
         # Compact mode: a single round button, shown instead of title bar + body.
         # Drawn on a plain Canvas: CTkButton pads its text by the corner radius,
@@ -704,6 +760,53 @@ class App(ctk.CTk):
         if self.on_compute_change:
             self.on_compute_change(choice)
 
+    # ── AI picker ─────────────────────────────────────────────────────────────
+
+    def set_ai_choices(self, labels: list[str], current: Optional[str]) -> None:
+        """Offer these "Server · model" labels (main thread). Empty → use set_ai_message."""
+        self._ai_labels = list(labels)
+        self._ai_combo.configure(values=self._ai_labels or [""])
+        if current:
+            self._ai_combo.set(current)
+            self._render_ai_btn(current)
+
+    def set_ai_message(self, text: str, warn: bool = False) -> None:
+        """No model to choose: show why / what a click will do (main thread)."""
+        self._ai_labels = []
+        self._ai_btn.configure(text=f"🧠 {text}", text_color=_CLR_WARN if warn else _CLR_SUBTEXT)
+
+    def _render_ai_btn(self, label: str) -> None:
+        short = label if len(label) <= 34 else label[:33] + "…"
+        self._ai_btn.configure(text=f"🧠 {short} ▾", text_color=_CLR_SUBTEXT)
+
+    def _expand_ai_picker(self) -> None:
+        if not self._ai_labels:
+            if self.on_ai_action:
+                self.on_ai_action()
+            return
+        self._ai_btn.grid_remove()
+        self._ai_combo.grid()
+        self._ai_combo.focus_set()
+
+    def _on_ai_chosen(self, label: str) -> None:
+        self._ai_combo.grid_remove()
+        self._ai_btn.grid()
+        self._render_ai_btn(label)
+        if self.on_ai_change:
+            self.on_ai_change(label)
+
+    # ── Polish switch ─────────────────────────────────────────────────────────
+
+    def _on_polish_toggled(self) -> None:
+        self._polish = bool(self._polish_switch.get())
+        self.set_status("Pulido con IA activado" if self._polish else "Solo limpieza básica")
+        self._emit_ui(polish=self._polish)
+
+    @property
+    def polish(self) -> bool:
+        """Whether AI polishing is on (thread-safe). Basic cleanup always runs."""
+        return self._polish
+
     # ── Auto-paste switch ─────────────────────────────────────────────────────
 
     def _on_paste_toggled(self) -> None:
@@ -848,6 +951,7 @@ class App(ctk.CTk):
         self,
         auto_paste: Optional[bool] = None,
         compact: Optional[bool] = None,
+        polish: Optional[bool] = None,
         full_pos: Optional[list[int]] = None,
         compact_pos: Optional[list[int]] = None,
     ) -> None:
@@ -858,6 +962,12 @@ class App(ctk.CTk):
                 self._paste_switch.select()
             else:
                 self._paste_switch.deselect()
+        if polish is not None:
+            self._polish = polish
+            if polish:
+                self._polish_switch.select()
+            else:
+                self._polish_switch.deselect()
         if compact_pos:
             self._compact_pos = (compact_pos[0], compact_pos[1])
         if full_pos:
@@ -880,15 +990,33 @@ class App(ctk.CTk):
         self._post(fn)
 
     def _post(self, fn: Callable[[], None]) -> None:
-        """Run `fn` on the Tk main thread. Safe to call from any thread, including
-        after the window was closed (e.g. the model warm-up finishing late):
-        then it's silently dropped instead of raising in the worker thread."""
+        """Run `fn` on the Tk main thread, in order. Safe from any thread, including
+        after the window was closed (e.g. the model warm-up finishing late).
+
+        Other threads never call into Tk themselves: they only enqueue, and the UI
+        thread runs the queue every _PUMP_MS. Calling after() from a worker thread
+        raced with destroy() — a callback scheduled while the window was closing
+        survived the timer cleanup and fired on a dead interpreter."""
+        if self._alive:
+            self._calls.put(fn)
+
+    def _pump(self) -> None:
         if not self._alive:
             return
-        try:
-            self.after(0, fn)
-        except (RuntimeError, tk.TclError):
-            pass  # main loop gone / interpreter torn down
+        while True:
+            try:
+                fn = self._calls.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                fn()
+            except Exception:
+                import traceback
+
+                traceback.print_exc()
+            if not self._alive:  # fn closed the window
+                return
+        self.after(_PUMP_MS, self._pump)
 
     def set_status(self, text: str) -> None:
         """Update the status label (thread-safe)."""
