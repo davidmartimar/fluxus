@@ -6,5 +6,9 @@
     "calculadora": "calc.exe",
     "descargas": "C:\\Users\\TU_USUARIO\\Downloads",
     "intranet": "https://intranet.ejemplo.com"
+  },
+  "music": {
+    "_info": "Di «pon música <alias>» para abrir directamente ese enlace (si no, se busca en YouTube).",
+    "mi lista": "https://www.youtube.com/playlist?list=TU_LISTA"
   }
 }

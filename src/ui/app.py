@@ -124,6 +124,11 @@ class App(ctk.CTk):
         self.on_ui_change: Optional[Callable[[dict], None]] = None
         self.on_ai_change: Optional[Callable[[str], None]] = None
         self.on_ai_action: Optional[Callable[[], None]] = None
+        # ☰ command menu: provider of [(section, [(label, what to say)])] + examples,
+        # a runner for a chosen entry, and "edit my commands".
+        self.command_menu: Optional[Callable[[], tuple[list, list[str]]]] = None
+        self.on_run_command: Optional[Callable[[str], None]] = None
+        self.on_edit_commands: Optional[Callable[[], None]] = None
         self.recording_probe: Optional[Callable[[], tuple[float, float]]] = None
 
         # ── Internal state ────────────────────────────────────────────────────
@@ -463,7 +468,7 @@ class App(ctk.CTk):
 
         record_row = ctk.CTkFrame(body, fg_color="transparent")
         record_row.grid(row=6, column=0, sticky="ew")
-        record_row.grid_columnconfigure(1, weight=1)
+        record_row.grid_columnconfigure(2, weight=1)
 
         # ⚡ toggles command mode (orders instead of dictation).
         self._mode_btn = ctk.CTkButton(
@@ -480,6 +485,21 @@ class App(ctk.CTk):
         )
         self._mode_btn.grid(row=0, column=0, sticky="w", padx=(0, 6))
 
+        # ☰ lists every command; clicking one runs it.
+        self._menu_btn = ctk.CTkButton(
+            record_row,
+            text="☰",
+            width=36,
+            height=36,
+            corner_radius=8,
+            font=ctk.CTkFont(family="Segoe UI Symbol", size=15, weight="bold"),
+            fg_color=_CLR_SURFACE,
+            hover_color="#3a3a3a",
+            text_color=_CLR_SUBTEXT,
+            command=self._show_command_menu,
+        )
+        self._menu_btn.grid(row=0, column=1, sticky="w", padx=(0, 6))
+
         self._record_btn = ctk.CTkButton(
             record_row,
             text="● Grabar",
@@ -490,7 +510,7 @@ class App(ctk.CTk):
             corner_radius=8,
             command=self._toggle_record,
         )
-        self._record_btn.grid(row=0, column=1, sticky="ew")
+        self._record_btn.grid(row=0, column=2, sticky="ew")
 
         # Level meter: thin bar above the record button, moves only while recording.
         self._level_bar = ctk.CTkProgressBar(
@@ -853,6 +873,42 @@ class App(ctk.CTk):
 
     def _render_level_btn(self) -> None:
         self._level_btn.configure(text="A fondo" if self._polish_level == "a fondo" else "Suave")
+
+    def _build_command_menu(self) -> Optional[tk.Menu]:
+        if self.command_menu is None:
+            return None
+        sections, examples = self.command_menu()
+        style = dict(tearoff=0, bg=_CLR_SURFACE, fg=_CLR_TEXT, activebackground=_CLR_COMMAND,
+                     activeforeground="white", disabledforeground=_CLR_SUBTEXT,
+                     font=("Segoe UI", 10), borderwidth=0)
+        menu = tk.Menu(self, **style)
+        for section, items in sections:
+            sub = tk.Menu(menu, **style)
+            for label, say in items:
+                sub.add_command(label=label, command=lambda s=say: self._run_menu_command(s))
+            menu.add_cascade(label=section, menu=sub)
+        if examples:
+            menu.add_separator()
+            menu.add_command(label="También puedes decir:", state="disabled")
+            for line in examples:
+                menu.add_command(label=f"   {line}", state="disabled")
+        if self.on_edit_commands is not None:
+            menu.add_separator()
+            menu.add_command(label="✏  Editar mis comandos…", command=self.on_edit_commands)
+        return menu
+
+    def _show_command_menu(self) -> None:
+        menu = self._build_command_menu()
+        if menu is None:
+            return
+        self._command_menu_widget = menu   # keep a reference while it's shown
+        x = self._menu_btn.winfo_rootx()
+        y = self._menu_btn.winfo_rooty()
+        menu.tk_popup(x, y - 4)
+
+    def _run_menu_command(self, say: str) -> None:
+        if self.on_run_command is not None:
+            self._worker.submit(lambda: self._run_callback(lambda: self.on_run_command(say)))
 
     def _toggle_command_mode(self) -> None:
         self.set_command_mode(not self._command_mode, notify=True)
