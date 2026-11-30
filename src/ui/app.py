@@ -10,7 +10,8 @@ A collapsible mic picker shows the active input device and lets the user pick an
 The transcript stays visible until the next recording starts. The pipeline copies it
 (and pastes it if the "Pegar" switch in the title bar is on); Copiar copies it again.
 Compact mode (— in the title bar) shrinks the window to a single round record button:
-click = record/stop, drag = move, right-click = back to the full view. The button colour
+click = record/stop, drag = move, right-click = menu (⚡ command mode ↔ dictation, the
+☰ commands, expand back to the full view). The button colour
 shows the state (idle / recording / processing) and flashes on success or error.
 While recording, a level meter (bar in the full view, ring in compact mode) shows the
 mic is picking up sound, the record button shows the elapsed time, and recording stops
@@ -555,7 +556,8 @@ class App(ctk.CTk):
         self._compact_btn.bind("<ButtonPress-1>", self._on_compact_press)
         self._compact_btn.bind("<B1-Motion>", self._on_compact_motion)
         self._compact_btn.bind("<ButtonRelease-1>", self._on_compact_release)
-        self._compact_btn.bind("<Button-3>", lambda _e: self.set_compact(False))
+        # Right-click: small menu (switch mode, run a command, expand).
+        self._compact_btn.bind("<Button-3>", self._show_compact_menu)
 
     # ── Drag ─────────────────────────────────────────────────────────────────
 
@@ -929,14 +931,14 @@ class App(ctk.CTk):
     def _render_level_btn(self) -> None:
         self._level_btn.configure(text="A fondo" if self._polish_level == "a fondo" else "Suave")
 
-    def _build_command_menu(self) -> Optional[tk.Menu]:
+    def _build_command_menu(self, parent=None) -> Optional[tk.Menu]:
+        """☰ menu. `parent` must be the menu it cascades from, if any (Tk requires
+        cascade menus to be children of their parent menu)."""
         if self.command_menu is None:
             return None
         sections, examples = self.command_menu()
-        style = dict(tearoff=0, bg=_CLR_SURFACE, fg=_CLR_TEXT, activebackground=_CLR_COMMAND,
-                     activeforeground="white", disabledforeground=_CLR_SUBTEXT,
-                     font=("Segoe UI", 10), borderwidth=0)
-        menu = tk.Menu(self, **style)
+        style = self._menu_style()
+        menu = tk.Menu(parent or self, **style)
         for section, items in sections:
             sub = tk.Menu(menu, **style)
             for label, say in items:
@@ -951,6 +953,32 @@ class App(ctk.CTk):
             menu.add_separator()
             menu.add_command(label="✏  Editar mis comandos…", command=self.on_edit_commands)
         return menu
+
+    def _menu_style(self) -> dict:
+        return dict(tearoff=0, bg=_CLR_SURFACE, fg=_CLR_TEXT, activebackground=_CLR_COMMAND,
+                    activeforeground="white", disabledforeground=_CLR_SUBTEXT,
+                    font=("Segoe UI", 10), borderwidth=0)
+
+    def _build_compact_menu(self) -> tk.Menu:
+        """Right-click menu of the compact button."""
+        menu = tk.Menu(self, **self._menu_style())
+        if self._command_mode:
+            menu.add_command(label="●  Cambiar a dictado", command=self._toggle_command_mode)
+        else:
+            menu.add_command(label="⚡  Cambiar a modo Comando", command=self._toggle_command_mode)
+        commands = self._build_command_menu(parent=menu)
+        if commands is not None:
+            menu.add_cascade(label="☰  Comandos", menu=commands)
+        menu.add_separator()
+        menu.add_command(label="⤢  Expandir", command=lambda: self.set_compact(False))
+        return menu
+
+    def _show_compact_menu(self, event=None) -> None:
+        menu = self._build_compact_menu()
+        self._compact_menu_widget = menu   # keep a reference while it's shown
+        x = event.x_root if event is not None else self.winfo_rootx()
+        y = event.y_root if event is not None else self.winfo_rooty()
+        menu.tk_popup(x, y)
 
     def _show_command_menu(self) -> None:
         menu = self._build_command_menu()
