@@ -23,7 +23,17 @@ python -m pytest -m "not gui"      # unit tests only, no windows
 
 # Build the Windows distributable (dist\FLUXUS\FLUXUS.exe); --zip to also archive it
 python packaging\build.py
+python packaging\build.py --installer   # + dist\FLUXUS-Setup-<version>.exe (Inno Setup 6)
+
+# Regenerate README screenshots (fake data, opaque white backdrop: never captures the desktop)
+python tools\screenshots.py
 ```
+
+Releases: bump `__version__` in `src/version.py` (PR), merge, then `git tag vX.Y.Z && git push origin vX.Y.Z`;
+`.github/workflows/release.yml` checks the tag matches, runs the tests, builds the installer
+(`packaging/installer.iss`, per-user, same AppId so a newer setup upgrades in place) and attaches it
+to a GitHub Release. User files (.env, commands.json next to the exe; prefs in %LOCALAPPDATA%\FLUXUS)
+are never installed by setup, so upgrades and uninstalls keep them.
 
 ### Tests
 
@@ -117,7 +127,7 @@ Improvements backlog (not tied to a layer):
 | `feat/polish-levels` | "Suave" / "A fondo" cleanup levels (prompt + guard per level), toggle next to the 🧠 row | ✅ #17 |
 | `chore/tests` | pytest suite for hardware-free parts (AudioData, device resolution, paste decisions, UI state machine) | ✅ #13 |
 | `feat/ui-language` | Language selector for the app's UI (and Whisper/prompts language to match) | ⏳ |
-| `feat/installer` | Proper Windows installer (Start menu entry, uninstall; e.g. Inno Setup over the PyInstaller build) | ⏳ |
+| `feat/installer` | Inno Setup installer (per-user, Start menu, optional desktop/autostart, upgrade in place), release workflow, README rewrite with screenshots | ✅ #23 |
 | `feat/push-to-talk` | Hold the hotkey / record button / Space (window focused) to talk; tap still toggles | ✅ #20 |
 | `feat/curated-commands` | Music plays directly (Lofi Girl live, first 24/7 live stream per style, artist → first video as a mix), Spanish Google News; all built-in sites/apps re-checked | ✅ #22 |
 | `feat/more-commands` | More built-in voice commands | ⏳ |

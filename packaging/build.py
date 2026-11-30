@@ -63,6 +63,8 @@ def pyinstaller_args() -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--zip", action="store_true", help="also create a .zip of the build")
+    parser.add_argument("--installer", action="store_true",
+                        help="also build dist/FLUXUS-Setup-<version>.exe with Inno Setup")
     args = parser.parse_args()
 
     try:
@@ -83,7 +85,40 @@ def main() -> int:
         stamp = dt.date.today().strftime("%Y%m%d")
         archive = shutil.make_archive(str(DIST / f"{APP_NAME}-{stamp}"), "zip", DIST, APP_NAME)
         print(f"Zip:   {archive}")
+    if args.installer:
+        return build_installer(out)
     return 0
+
+
+def find_iscc() -> Path | None:
+    """Inno Setup's compiler: ISCC env var, PATH, or the usual install folders."""
+    import os
+
+    candidates = [os.environ.get("ISCC", ""), shutil.which("iscc") or ""]
+    for base in (Path(os.environ.get("LOCALAPPDATA", "")) / "Programs",
+                 Path(os.environ.get("ProgramFiles(x86)", "")), Path(os.environ.get("ProgramFiles", ""))):
+        candidates.append(str(base / "Inno Setup 6" / "ISCC.exe"))
+    return next((Path(c) for c in candidates if c and Path(c).is_file()), None)
+
+
+def build_installer(app_dir: Path) -> int:
+    import subprocess
+
+    sys.path.insert(0, str(ROOT))
+    from src.version import __version__
+
+    iscc = find_iscc()
+    if iscc is None:
+        print("Inno Setup 6 not found (winget install JRSoftware.InnoSetup, or set ISCC).",
+              file=sys.stderr)
+        return 1
+    result = subprocess.run([
+        str(iscc), f"/DAppVersion={__version__}", f"/DSourceDir={app_dir}",
+        f"/O{DIST}", str(ROOT / "packaging" / "installer.iss"),
+    ])
+    if result.returncode == 0:
+        print(f"Setup: {DIST / f'FLUXUS-Setup-{__version__}.exe'}")
+    return result.returncode
 
 
 if __name__ == "__main__":
