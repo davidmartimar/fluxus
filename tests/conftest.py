@@ -86,12 +86,22 @@ class SideEffects:
         self.urls: list[str] = []
         self.started: list[str] = []
         self.keys: list[int] = []
+        self.fetches: list[str] = []
+        # YouTube lookups: {text in the search URL: video id}; no match → no result.
+        self.youtube: dict[str, str] = {}
+
+    def fetch(self, url: str) -> str:
+        self.fetches.append(url)
+        for needle, video in self.youtube.items():
+            if needle in url:
+                return '{"videoId":"%s"}' % video
+        return ""
 
 
 @pytest.fixture(autouse=True)
 def command_effects(monkeypatch, tmp_path) -> SideEffects:
-    """Voice commands never open a browser, start a program or press media keys in
-    tests, and never read the user's real commands.json."""
+    """Voice commands never open a browser, start a program, press media keys or
+    query YouTube in tests, and never read the user's real commands.json."""
     import webbrowser
 
     from config import settings
@@ -101,6 +111,7 @@ def command_effects(monkeypatch, tmp_path) -> SideEffects:
     monkeypatch.setattr(webbrowser, "open", lambda url, *a, **k: fx.urls.append(url) or True)
     monkeypatch.setattr(actions, "_start_file", fx.started.append)
     monkeypatch.setattr(actions, "_press_media_key", fx.keys.append)
+    monkeypatch.setattr(actions, "_fetch_html", fx.fetch)          # never hit YouTube
     app_dir = tmp_path / "appdir"
     app_dir.mkdir()
     monkeypatch.setattr(settings, "APP_DIR", app_dir)

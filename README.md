@@ -133,7 +133,7 @@ Start the dictation with **"Comando"** (configurable). It is run, never pasted; 
 |---|---|
 | "Comando, abre YouTube" / "…abre Gmail" | Opens a built-in site (YouTube, YouTube Music, Google, Gmail, Outlook, WhatsApp Web, Claude, ChatGPT, Gemini, Drive, Maps, Noticias, GitHub, Wikipedia, Amazon, Netflix, Spotify…) |
 | "Comando, abre la calculadora" / "…descargas" / "…configuración" | Opens a Windows app or folder from a fixed list (calculadora, bloc de notas, explorador, descargas, documentos, escritorio, configuración, administrador de tareas) |
-| "Comando, pon música lofi" / "…ponme a Rosalía" | YouTube search for that music (or your favourite link from `commands.json`) |
+| "Comando, pon música lofi" / "…ponme a Rosalía" | **Plays it**: "lofi" / "para estudiar" / "para concentrarme" → Lofi Girl's live stream; a style ("pon música jazz") → the first 24/7 live stream for it; an artist or song → its first video as a YouTube mix. Your favourite links in `commands.json` take priority; if YouTube can't be reached, the search page opens instead |
 | "Comando, abre elpais.com" / "…abre el país punto com" | Opens that domain |
 | "Comando, busca recetas de paella" | Google search |
 | "Comando, busca en YouTube / Wikipedia / Amazon / GitHub / Maps …" | Search on that site |

@@ -59,8 +59,8 @@ SITES = {
     "claude ai": "https://claude.ai",
     "gemini": "https://gemini.google.com",
     "youtube music": "https://music.youtube.com",
-    "noticias": "https://news.google.com",
-    "google noticias": "https://news.google.com",
+    "noticias": "https://news.google.com/?hl=es&gl=ES&ceid=ES:es",
+    "google noticias": "https://news.google.com/?hl=es&gl=ES&ceid=ES:es",
     "google docs": "https://docs.google.com",
     "fotos": "https://photos.google.com",
     "google fotos": "https://photos.google.com",
@@ -165,6 +165,34 @@ def _press_media_key(vk: int) -> None:
     user32.keybd_event(vk, 0, 0x1 | 0x2, 0)  # … key up
 
 
+# Music that should just start playing. A channel's /live URL always points at its
+# current live stream, so it doesn't go stale when the stream is restarted.
+LOFI_GIRL = ("el directo de Lofi Girl", "https://www.youtube.com/@LofiGirl/live")
+MUSIC_CURATED = {
+    "lofi": LOFI_GIRL, "lo fi": LOFI_GIRL, "lo-fi": LOFI_GIRL, "lofi hip hop": LOFI_GIRL,
+    "para estudiar": LOFI_GIRL, "estudiar": LOFI_GIRL,
+    "para concentrarse": LOFI_GIRL, "para concentrarme": LOFI_GIRL, "concentrarse": LOFI_GIRL,
+    "para trabajar": LOFI_GIRL,
+}
+_VIDEO_ID_RE = re.compile(r'"videoId":"([A-Za-z0-9_-]{11})"')
+# YouTube search filter "Live" (sp=EgJAAQ==, URL-encoded).
+_LIVE_FILTER = "&sp=EgJAAQ%253D%253D"
+
+
+def _fetch_html(url: str, timeout: float = 5.0) -> str:
+    """GET a YouTube page. The consent cookie skips the EU cookie wall."""
+    import urllib.request
+
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                      "(KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+        "Accept-Language": "es-ES,es;q=0.9",
+        "Cookie": "SOCS=CAI; CONSENT=YES+",
+    })
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode("utf-8", "replace")
+
+
 def _start_file(target: str) -> None:
     import os
 
@@ -197,6 +225,7 @@ class Actions:
         open_url: Optional[Callable[[str], object]] = None,
         start_file: Optional[Callable[[str], None]] = None,
         press_key: Optional[Callable[[int], None]] = None,
+        fetch_html: Optional[Callable[[str], str]] = None,
     ) -> None:
         self.user_commands = user_commands or {}
         self.user_music: dict[str, str] = {}
@@ -205,6 +234,7 @@ class Actions:
         self._open_url = open_url or (lambda url: webbrowser.open(url))
         self._start_file = start_file or (lambda path: _start_file(path))
         self._press_key = press_key or (lambda vk: _press_media_key(vk))
+        self._fetch_html = fetch_html or (lambda url: _fetch_html(url))
 
     def start_file(self, path: str) -> None:
         """Open a file/program with its default app (e.g. commands.json in the editor)."""
@@ -257,14 +287,44 @@ class Actions:
         return Outcome(False, f"No sé abrir «{name}» (añádelo a commands.json)", understood=False)
 
     def _music(self, query: str, genre: bool) -> Outcome:
-        """Your favourite link from commands.json ("music"), else a YouTube search."""
+        """Start the music playing, not just a search page:
+        1. your favourite link from commands.json ("music");
+        2. a curated live stream ("lofi" → Lofi Girl's live);
+        3. a style ("pon música jazz") → the first 24/7 live stream for it;
+        4. an artist/song → its first video as a YouTube mix (keeps playing);
+        5. YouTube unreachable → the search page, as before."""
         alias = fold(query)
         if alias in self.user_music:
             self._open_url(self.user_music[alias])
             return Outcome(True, f"🎵 Poniendo {query}")
+        if alias in MUSIC_CURATED:
+            label, url = MUSIC_CURATED[alias]
+            self._open_url(url)
+            return Outcome(True, f"🎵 Poniendo {label}")
         terms = f"{query} music" if genre and "music" not in alias else query
+        if genre:
+            video = self._first_video(terms, live=True) or self._first_video(terms)
+            if video:
+                self._open_url(f"https://www.youtube.com/watch?v={video}")
+                return Outcome(True, f"🎵 Poniendo música {query}")
+        else:
+            video = self._first_video(terms)
+            if video:
+                self._open_url(f"https://www.youtube.com/watch?v={video}&list=RD{video}")
+                return Outcome(True, f"🎵 Poniendo {query}")
         self._open_url(SEARCH["youtube"].format(urllib.parse.quote_plus(terms)))
         return Outcome(True, f"🎵 Buscando en YouTube: {terms}")
+
+    def _first_video(self, query: str, live: bool = False) -> Optional[str]:
+        """ID of the first YouTube result for `query` (live streams only if `live`)."""
+        url = SEARCH["youtube"].format(urllib.parse.quote_plus(query)) + (_LIVE_FILTER if live else "")
+        try:
+            html = self._fetch_html(url)
+        except Exception as exc:  # offline, timeout, blocked…
+            print(f"[FLUXUS commands] YouTube lookup failed: {exc!r}")
+            return None
+        match = _VIDEO_ID_RE.search(html or "")
+        return match.group(1) if match else None
 
     def _search(self, query: str, where: str) -> Outcome:
         template = SEARCH.get(where, SEARCH[""])
