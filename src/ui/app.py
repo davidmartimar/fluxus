@@ -952,6 +952,10 @@ class App(ctk.CTk):
         if self.on_edit_commands is not None:
             menu.add_separator()
             menu.add_command(label="✏  Editar mis comandos…", command=self.on_edit_commands)
+        from src.version import __version__
+
+        menu.add_separator()
+        menu.add_command(label=f"FLUXUS v{__version__}", state="disabled")
         return menu
 
     def _menu_style(self) -> dict:
