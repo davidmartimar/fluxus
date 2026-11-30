@@ -112,7 +112,7 @@ Improvements backlog (not tied to a layer):
 | Branch | Scope | Status |
 |--------|-------|--------|
 | `feat/persist-settings` | Remember mic, compute device, "Pegar" switch and window position between sessions (`src/prefs.py` → `%LOCALAPPDATA%\FLUXUS\prefs.json`) | ✅ #12 |
-| `feat/compact-mode` | Collapse the widget to a minimal floating record button (— in the title bar; click = record, drag = move, right-click = expand); status shown via button colour | ✅ #12 |
+| `feat/compact-mode` | Collapse the widget to a minimal floating record button (— in the title bar; click = record, drag = move, right-click = menu: mode / ☰ commands / expand); status shown via button colour | ✅ #12 |
 | `feat/recording-feedback` | Mic level meter while recording (bar / compact ring), elapsed timer, countdown + configurable max recording length | ✅ #14 |
 | `feat/polish-levels` | "Suave" / "A fondo" cleanup levels (prompt + guard per level), toggle next to the 🧠 row | ✅ #17 |
 | `chore/tests` | pytest suite for hardware-free parts (AudioData, device resolution, paste decisions, UI state machine) | ✅ #13 |
@@ -120,4 +120,4 @@ Improvements backlog (not tied to a layer):
 | `feat/installer` | Proper Windows installer (Start menu entry, uninstall; e.g. Inno Setup over the PyInstaller build) | ⏳ |
 | `feat/push-to-talk` | Hold the hotkey / record button / Space (window focused) to talk; tap still toggles | ✅ #20 |
 | `feat/more-commands` | More built-in voice commands | ⏳ |
-| `feat/compact-command-toggle` | Switch between ⚡ command mode and normal dictation from compact mode | ⏳ |
+| `feat/compact-command-toggle` | Compact right-click menu: ⚡ command mode ↔ dictation, ☰ commands, expand | ✅ #21 |

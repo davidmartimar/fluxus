@@ -268,8 +268,8 @@ def test_compact_mode_full_cycle(app):
         assert (app.winfo_x(), app.winfo_y()) == (expected[0] - 200, expected[1] - 150)
         assert changes[-1] == {"compact_pos": [expected[0] - 200, expected[1] - 150]}
 
-        # Right-click expands back to the full view at its own position.
-        app._compact_btn.event_generate("<Button-3>"); yield 0.2
+        # Right-click menu → "⤢ Expandir": back to the full view at its own position.
+        m = app._build_compact_menu(); m.invoke(m.index("end")); m.destroy(); yield 0.2  # ⤢ Expandir
         assert not app.compact and (app.winfo_x(), app.winfo_y()) == (fx, fy)
         assert app.winfo_width() == round(app_mod._FULL_W * s)
         assert changes[-1]["compact"] is False

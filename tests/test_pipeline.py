@@ -292,7 +292,7 @@ def test_choices_persist_across_restarts(env, data_dir):
         assert env.stt.user_choice == "cpu"
         assert app.auto_paste is False and not app._paste_switch.get()
         assert app.compact and [app.winfo_x(), app.winfo_y()] == saved["compact"]
-        app._compact_btn.event_generate("<Button-3>"); yield 0.2
+        m = app._build_compact_menu(); m.invoke(m.index("end")); m.destroy(); yield 0.2  # ⤢ Expandir
         assert [app.winfo_x(), app.winfo_y()] == saved["full"]
 
     env.run(second_run)
