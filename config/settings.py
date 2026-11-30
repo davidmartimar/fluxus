@@ -111,6 +111,13 @@ MIC_OPEN_TIMEOUT_SECONDS = 5.0
 
 # --- UI ---
 HOTKEY = os.getenv("FLUXUS_HOTKEY", "ctrl+shift+space")
+# Push-to-talk: holding the hotkey, the record button or Space (while FLUXUS has
+# focus) longer than this records until released. A shorter press toggles as usual.
+try:
+    HOLD_SECONDS = max(0.1, float(os.getenv("FLUXUS_HOLD_SECONDS", "0.4")))
+except ValueError:
+    HOLD_SECONDS = 0.4
+_HOLD_POLL_MS = 30  # how often a held hotkey is checked for release
 # After transcribing, paste into the window you were in (text is always copied too).
 # Initial state of the "Pegar" switch in the title bar.
 AUTO_PASTE = os.getenv("FLUXUS_AUTO_PASTE", "true").lower() == "true"
