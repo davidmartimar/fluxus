@@ -34,7 +34,7 @@ def test_parse_extras(text, kind, arg, where):
 
 
 @pytest.mark.parametrize("text, url", [
-    ("Pon música lofi", "https://www.youtube.com/results?search_query=lofi+music"),
+    ("Pon música lofi", "https://www.youtube.com/@LofiGirl/live"),
     ("Ponme a Rosalía", "https://www.youtube.com/results?search_query=Rosal%C3%ADa"),
     ("Abre WhatsApp Web", "https://web.whatsapp.com"),
     ("Abre Outlook", "https://outlook.live.com"),
@@ -144,8 +144,8 @@ def test_free_form_order_is_interpreted_by_the_ai(env, command_effects, ai_serve
         env.stt.text = "Me apetece algo tranquilo para estudiar."
         app._toggle_record(); yield 0.1
         app._toggle_record(); yield 0.8
-        assert command_effects.urls == ["https://www.youtube.com/results?search_query=lofi+music"]
-        assert app._status_label.cget("text") == "🧠 🎵 Buscando en YouTube: lofi music"
+        assert command_effects.urls == ["https://www.youtube.com/@LofiGirl/live"]
+        assert app._status_label.cget("text") == "🧠 🎵 Poniendo el directo de Lofi Girl"
         assert env.deliveries == []
 
     env.run(scenario)
@@ -217,3 +217,61 @@ def test_edit_my_commands_creates_starter_and_opens_it(env, command_effects):
         assert load_user_commands(f) == {}
 
     env.run(scenario)
+
+
+# ── Music that plays, not just a search page ─────────────────────────────────
+
+@pytest.mark.parametrize("text", ["Pon música lofi", "Pon música para estudiar",
+                                  "Ponme algo de lofi", "Pon música para concentrarme"])
+def test_curated_live_streams(command_effects, text):
+    out = Actions().run(parse(text, require_trigger=False))
+    assert out.ok and out.message == "🎵 Poniendo el directo de Lofi Girl"
+    assert command_effects.urls == ["https://www.youtube.com/@LofiGirl/live"]
+    assert command_effects.fetches == []                      # no lookup needed
+
+
+def test_style_plays_first_live_stream(command_effects):
+    command_effects.youtube = {"sp=EgJAAQ": "LIVEJAZZ001"}      # live-filtered search
+    out = Actions().run(parse("Pon música jazz", require_trigger=False))
+    assert out.message == "🎵 Poniendo música jazz"
+    assert command_effects.urls == ["https://www.youtube.com/watch?v=LIVEJAZZ001"]
+    assert "jazz+music" in command_effects.fetches[0]
+
+
+def test_style_without_live_stream_plays_first_video(command_effects):
+    fetched = []
+
+    def fetch(url):                                            # no live stream for it
+        fetched.append(url)
+        return "" if "sp=EgJAAQ" in url else '{"videoId":"JAZZVIDEO01"}'
+
+    Actions(fetch_html=fetch).run(parse("Pon música jazz", require_trigger=False))
+    assert command_effects.urls == ["https://www.youtube.com/watch?v=JAZZVIDEO01"]
+    assert len(fetched) == 2 and "sp=EgJAAQ" in fetched[0]     # live tried first
+
+
+def test_artist_plays_first_video_as_a_mix(command_effects):
+    command_effects.youtube = {"Rosal%C3%ADa": "ROSALIA0001"}
+    out = Actions().run(parse("Ponme a Rosalía", require_trigger=False))
+    assert out.message == "🎵 Poniendo Rosalía"
+    assert command_effects.urls == ["https://www.youtube.com/watch?v=ROSALIA0001&list=RDROSALIA0001"]
+
+
+def test_youtube_unreachable_falls_back_to_search(command_effects):
+    def offline(url):
+        raise OSError("no network")
+    out = Actions(fetch_html=offline).run(parse("Ponme a Rosalía", require_trigger=False))
+    assert out.ok and out.message.startswith("🎵 Buscando en YouTube")
+    assert command_effects.urls == ["https://www.youtube.com/results?search_query=Rosal%C3%ADa"]
+
+
+def test_favourite_link_beats_curated_stream(command_effects):
+    actions = Actions()
+    actions.user_music = {"lofi": "https://youtu.be/MYLOFI"}
+    actions.run(parse("Pon música lofi", require_trigger=False))
+    assert command_effects.urls == ["https://youtu.be/MYLOFI"]
+
+
+def test_news_opens_the_spanish_edition(command_effects):
+    Actions().run(parse("Abre noticias", require_trigger=False))
+    assert command_effects.urls == ["https://news.google.com/?hl=es&gl=ES&ceid=ES:es"]

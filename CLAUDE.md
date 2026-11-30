@@ -119,5 +119,6 @@ Improvements backlog (not tied to a layer):
 | `feat/ui-language` | Language selector for the app's UI (and Whisper/prompts language to match) | ⏳ |
 | `feat/installer` | Proper Windows installer (Start menu entry, uninstall; e.g. Inno Setup over the PyInstaller build) | ⏳ |
 | `feat/push-to-talk` | Hold the hotkey / record button / Space (window focused) to talk; tap still toggles | ✅ #20 |
+| `feat/curated-commands` | Music plays directly (Lofi Girl live, first 24/7 live stream per style, artist → first video as a mix), Spanish Google News; all built-in sites/apps re-checked | ✅ #22 |
 | `feat/more-commands` | More built-in voice commands | ⏳ |
 | `feat/compact-command-toggle` | Compact right-click menu: ⚡ command mode ↔ dictation, ☰ commands, expand | ✅ #21 |
