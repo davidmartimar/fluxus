@@ -85,7 +85,8 @@ Key settings:
 - `FLUXUS_LLM_BASE_URL` / `FLUXUS_LLM_MODEL` / `FLUXUS_LLM_API_KEY`: empty = auto-detect a local
   OpenAI-compatible server (`settings.LLM_LOCAL_CANDIDATES`); tests never probe real servers (conftest)
 - `FLUXUS_WHISPER_DEVICE`: `auto` (CUDA → CPU fallback) | `cuda` | `cpu`
-- `FLUXUS_HOTKEY`: default `ctrl+shift+space`
+- `FLUXUS_HOTKEY`: default `ctrl+shift+space`; tap = toggle, hold > `FLUXUS_HOLD_SECONDS` (0.4) = push-to-talk.
+  Same rule for the record button and Space (window focus only) — `App._press/_release`
 - `FLUXUS_AUTO_PASTE`: `true` / `false` — initial state of the title-bar "Pegar" switch
 - `FLUXUS_MAX_RECORDING_SECONDS`: auto-stop limit (default `120`, `0` = none); enforced by the UI's meter loop via `app.recording_probe`
 
@@ -117,6 +118,6 @@ Improvements backlog (not tied to a layer):
 | `chore/tests` | pytest suite for hardware-free parts (AudioData, device resolution, paste decisions, UI state machine) | ✅ #13 |
 | `feat/ui-language` | Language selector for the app's UI (and Whisper/prompts language to match) | ⏳ |
 | `feat/installer` | Proper Windows installer (Start menu entry, uninstall; e.g. Inno Setup over the PyInstaller build) | ⏳ |
-| `feat/push-to-talk` | Hold a key (e.g. space / the hotkey) to record, release to stop — besides click/toggle | ⏳ |
+| `feat/push-to-talk` | Hold the hotkey / record button / Space (window focused) to talk; tap still toggles | ✅ #20 |
 | `feat/more-commands` | More built-in voice commands | ⏳ |
 | `feat/compact-command-toggle` | Switch between ⚡ command mode and normal dictation from compact mode | ⏳ |

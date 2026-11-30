@@ -15,6 +15,7 @@ Press a hotkey → speak → text is transcribed and copied to your clipboard, r
 - **Remembers your choices** — microphone, CPU/GPU, *Pegar* switch, compact mode and window positions are restored on the next launch
 - **Recording feedback** — a level meter (bar, or a ring around the compact button) shows the mic is picking you up, and the record button shows the elapsed time. Recording stops and is transcribed automatically after 2 minutes (configurable), with a countdown during the last 10 seconds
 - **Global hotkey** — trigger recording from any application (`Ctrl+Shift+Space` by default)
+- **Push-to-talk** — tap the hotkey, the record button or Space (while FLUXUS has focus) to start/stop; **hold** any of them to record only while held
 - **Local STT** — transcription via [faster-whisper](https://github.com/SYSTRAN/faster-whisper); runs on NVIDIA (CUDA), or CPU on any machine
 - **API fallback** — OpenAI Whisper API when local inference is not desired
 - **Text polishing** — a free, offline basic cleanup always removes hesitation sounds ("eh", "mmm") and stuttered words. With the *Pulir* switch on, an AI also removes fillers and fixes punctuation, using **any OpenAI-compatible server**: local and free (Ollama, LM Studio, llama.cpp, Jan… detected automatically, pick the model in the 🧠 row) or a paid API. If the AI is slow, fails, or answers instead of cleaning, your basic-cleaned text is pasted instead. Two levels, toggled next to the 🧠 row: **Suave** (only fillers that never mean anything) and **A fondo** (also spoken detours like "quiero decir" or "¿cómo te lo digo?", and self-corrections), always keeping your own words
@@ -106,7 +107,8 @@ Choices you make in the widget (microphone, CPU/GPU, *Pegar*, compact mode, wind
 | `FLUXUS_LLM_MODEL` | *(auto)* | Model to use. Empty = the one picked in the 🧠 row, else the server's first model (`gpt-4o-mini` on OpenAI) |
 | `FLUXUS_LLM_API_KEY` | — | Key for a paid API (falls back to `OPENAI_API_KEY`) |
 | `FLUXUS_LLM_TIMEOUT_SECONDS` | `10` | Paste the basic-cleaned text if the AI takes longer |
-| `FLUXUS_HOTKEY` | `ctrl+shift+space` | Global hotkey to toggle recording |
+| `FLUXUS_HOTKEY` | `ctrl+shift+space` | Global hotkey: tap to toggle recording, hold to talk |
+| `FLUXUS_HOLD_SECONDS` | `0.4` | Holding the hotkey / record button / Space longer than this records until release |
 | `FLUXUS_AUTO_PASTE` | `true` | Initial state of the *Pegar* switch: paste the transcript into the previous window (it is always copied too) |
 | `FLUXUS_MAX_RECORDING_SECONDS` | `120` | Recording stops and is transcribed automatically after this many seconds (countdown in the last 10 s). `0` = no limit |
 | `OPENAI_API_KEY` | — | Required for the `api` STT engine |

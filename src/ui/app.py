@@ -3,7 +3,9 @@ Main application window for FLUXUS.
 
 A borderless, always-on-top floating widget built with CustomTkinter.
 Draggable via click-and-drag on the title bar.
-The record button toggles between idle and recording states.
+The record button toggles between idle and recording states. Push-to-talk: holding
+the hotkey, the record button or Space (when FLUXUS has focus) for longer than
+settings.HOLD_SECONDS records until it is released; a short press toggles.
 A collapsible mic picker shows the active input device and lets the user pick another.
 The transcript stays visible until the next recording starts. The pipeline copies it
 (and pastes it if the "Pegar" switch in the title bar is on); Copiar copies it again.
@@ -133,6 +135,8 @@ class App(ctk.CTk):
 
         # ── Internal state ────────────────────────────────────────────────────
         self._state = _IDLE
+        # Push-to-talk: the press currently held ({"source", "t", "started"}) or None.
+        self._hold: Optional[dict] = None
         self._alive = True  # False once destroy() starts; late worker-thread calls become no-ops
         self._calls: "queue.SimpleQueue[Callable[[], None]]" = queue.SimpleQueue()
         self._status_seq = 0  # bumped on every status change; lets stale resets bail out
@@ -508,8 +512,10 @@ class App(ctk.CTk):
             hover_color="#cc3333",
             height=36,
             corner_radius=8,
-            command=self._toggle_record,
         )
+        # Press/release instead of `command`: a click toggles, holding talks.
+        self._record_btn.bind("<ButtonPress-1>", lambda _e: self._press("mouse"))
+        self._record_btn.bind("<ButtonRelease-1>", lambda _e: self._release("mouse"))
         self._record_btn.grid(row=0, column=2, sticky="ew")
 
         # Level meter: thin bar above the record button, moves only while recording.
@@ -586,10 +592,59 @@ class App(ctk.CTk):
             keyboard.add_hotkey(settings.HOTKEY, self._hotkey_pressed)
         except Exception as exc:
             print(f"[FLUXUS] Hotkey registration failed: {exc}")
+        # Space works like the hotkey, but only while FLUXUS has focus (a global
+        # Space would stop you typing spaces anywhere else).
+        self.bind("<KeyPress-space>", lambda _e: (self._press("space"), "break")[1])
+        self.bind("<KeyRelease-space>", lambda _e: (self._release("space"), "break")[1])
+        # Switching window while holding Space: we'd never see the release.
+        self.bind("<FocusOut>", lambda _e: self._release("space"), add="+")
 
     def _hotkey_pressed(self) -> None:
-        # keyboard callbacks fire on a background thread — schedule on main thread
-        self._post(self._toggle_record)
+        # keyboard callbacks fire on a background thread — schedule on main thread.
+        # Key auto-repeat fires this again while held; _press() ignores repeats.
+        self._post(lambda: self._press("hotkey"))
+
+    # ── Push-to-talk ──────────────────────────────────────────────────────────
+
+    def _press(self, source: str) -> None:
+        """Record/stop press from `source` ("hotkey" | "space" | "mouse")."""
+        if self._hold is not None:
+            return                                  # auto-repeat while held
+        if self._state == _IDLE:
+            self._start_recording()
+            self._hold = {"source": source, "t": time.monotonic(), "started": True}
+        elif self._state == _RECORDING:
+            self._stop_recording()
+            self._hold = {"source": source, "t": time.monotonic(), "started": False}
+        else:
+            return                                  # processing: ignore
+        if source == "hotkey":
+            self.after(settings._HOLD_POLL_MS, self._watch_hotkey_release)
+
+    def _release(self, source: str) -> None:
+        hold, self._hold = self._hold, None
+        if hold is None or hold["source"] != source:
+            self._hold = hold
+            return
+        held = time.monotonic() - hold["t"]
+        # Held long enough after starting → push-to-talk: stop on release.
+        # Short press → toggle: keep recording until the next press.
+        if hold["started"] and held >= settings.HOLD_SECONDS and self._state == _RECORDING:
+            self._stop_recording()
+
+    def _watch_hotkey_release(self) -> None:
+        """The global hook only reports presses; poll until the hotkey is let go."""
+        if not self._alive or self._hold is None or self._hold["source"] != "hotkey":
+            return
+        try:
+            import keyboard  # type: ignore[import]
+            still_down = keyboard.is_pressed(settings.HOTKEY)
+        except Exception:
+            still_down = False
+        if still_down:
+            self.after(settings._HOLD_POLL_MS, self._watch_hotkey_release)
+        else:
+            self._release("hotkey")
 
     # ── Record toggle ─────────────────────────────────────────────────────────
 
