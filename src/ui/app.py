@@ -132,6 +132,9 @@ class App(ctk.CTk):
         self.command_menu: Optional[Callable[[], tuple[list, list[str]]]] = None
         self.on_run_command: Optional[Callable[[str], None]] = None
         self.on_edit_commands: Optional[Callable[[], None]] = None
+        # "Start with Windows" checkbox in the ☰ menu: current state + setter.
+        self.autostart_state: Optional[Callable[[], bool]] = None
+        self.on_autostart_change: Optional[Callable[[bool], None]] = None
         self.recording_probe: Optional[Callable[[], tuple[float, float]]] = None
 
         # ── Internal state ────────────────────────────────────────────────────
@@ -955,8 +958,24 @@ class App(ctk.CTk):
         from src.version import __version__
 
         menu.add_separator()
+        if self.autostart_state is not None:
+            var = tk.BooleanVar(menu, value=bool(self.autostart_state()))
+            menu._autostart_var = var          # keep it alive while the menu exists
+            menu.add_checkbutton(label="🚀  Iniciar con Windows", variable=var,
+                                 onvalue=True, offvalue=False,
+                                 command=lambda: self._toggle_autostart(var.get()))
         menu.add_command(label=f"FLUXUS v{__version__}", state="disabled")
         return menu
+
+    def _toggle_autostart(self, on: bool) -> None:
+        if self.on_autostart_change is None:
+            return
+        try:
+            self.on_autostart_change(on)
+        except OSError as exc:
+            self.notify_error(f"No se pudo cambiar el inicio: {exc}")
+            return
+        self.set_status("Se iniciará con Windows" if on else "No se iniciará con Windows")
 
     def _menu_style(self) -> dict:
         return dict(tearoff=0, bg=_CLR_SURFACE, fg=_CLR_TEXT, activebackground=_CLR_COMMAND,

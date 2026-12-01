@@ -118,6 +118,31 @@ def command_effects(monkeypatch, tmp_path) -> SideEffects:
     return fx
 
 
+class FakeRunKey:
+    """Stand-in for the HKCU Run value "FLUXUS": tests never touch the real registry."""
+
+    def __init__(self) -> None:
+        self.value = None
+
+    def get(self):
+        return self.value
+
+    def set(self, command):
+        self.value = command
+
+    def delete(self):
+        self.value = None
+
+
+@pytest.fixture(autouse=True)
+def run_key(monkeypatch) -> FakeRunKey:
+    from src import autostart
+
+    fake = FakeRunKey()
+    monkeypatch.setattr(autostart, "_registry", fake)
+    return fake
+
+
 @pytest.fixture(autouse=True)
 def data_dir(monkeypatch, tmp_path) -> Path:
     from config import settings
