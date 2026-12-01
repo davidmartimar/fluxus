@@ -293,6 +293,11 @@ def main() -> None:
         return catalog(commands.user_commands, commands.user_music), SEARCH_EXAMPLES
 
     app.command_menu = command_menu
+    from src import autostart
+
+    if autostart.supported():
+        app.autostart_state = autostart.is_enabled
+        app.on_autostart_change = autostart.set_enabled
     app.on_run_command = run_command_text
     app.on_edit_commands = lambda: threading.Thread(target=edit_user_commands, daemon=True).start()
 

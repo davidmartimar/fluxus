@@ -6,7 +6,8 @@ behind it. This script
   - puts an opaque white window behind FLUXUS and turns its transparency off;
   - runs the real UI with fake data only: a fake "USB" microphone, a fake STT and a
     fake local AI server, sample text, preferences in a temp folder;
-  - never opens a browser, presses keys, pastes or touches the real clipboard.
+  - never opens a browser, presses keys, pastes, touches the real clipboard or the
+    registry ("Iniciar con Windows").
 Capture is limited to FLUXUS's own rectangle plus a white margin.
 """
 
@@ -46,6 +47,9 @@ from src.commands import actions  # noqa: E402
 actions._start_file = lambda path: None
 actions._press_media_key = lambda vk: None
 actions._fetch_html = lambda url: ""
+from src import autostart  # noqa: E402
+
+autostart._registry = types.SimpleNamespace(get=lambda: None, set=lambda c: None, delete=lambda: None)
 settings.DATA_DIR = Path(os.environ["LOCALAPPDATA"]) / "FLUXUS"
 settings.APP_DIR = Path(tempfile.mkdtemp(prefix="fluxus-shots-app-"))
 

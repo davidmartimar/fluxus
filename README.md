@@ -21,7 +21,7 @@
 ## Install
 
 1. Download **`FLUXUS-Setup-<version>.exe`** from the [latest release](https://github.com/davidmartimar/fluxus/releases/latest).
-2. Run it. It installs for your user only (no administrator rights), adds FLUXUS to the Start menu and, optionally, to the desktop and to Windows startup.
+2. Run it. It installs for your user only (no administrator rights), adds FLUXUS to the Start menu and, optionally, to the desktop and to Windows startup (you can change that later from FLUXUS: *☰ → 🚀 Iniciar con Windows*).
 3. Open FLUXUS. The first launch downloads the speech model (~1.6 GB `large-v3-turbo` with an NVIDIA GPU, ~480 MB `small` on CPU), so give it a minute.
 
 **Updating**: run the newer installer over the old one. Your settings, `.env` and `commands.json` are kept. If FLUXUS is open, the installer asks you to close it.
@@ -57,7 +57,7 @@ Recording stops by itself after 2 minutes (configurable), with a countdown durin
 | 🧠 row | The AI used for polishing (auto-detected) — click to pick another model |
 | **Suave / A fondo** | Cleanup level (see below) |
 | **⚡** | Command mode: what you say is an order, not text |
-| **☰** | Every voice command; click one to run it |
+| **☰** | Every voice command (click one to run it), **🚀 Iniciar con Windows** on/off, edit your commands, version |
 
 Everything you choose (mic, GPU/CPU, switches, level, mode, window position) is remembered.
 

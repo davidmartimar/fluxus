@@ -64,6 +64,9 @@ Name: "{autodesktop}\FLUXUS"; Filename: "{app}\FLUXUS.exe"; Tasks: desktopicon
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "FLUXUS"; ValueData: """{app}\FLUXUS.exe"""; Flags: uninsdeletevalue; Tasks: autostart
+; FLUXUS's own ☰ → "Iniciar con Windows" writes the same value; remove it on
+; uninstall even if it wasn't set by setup (ValueType none = create nothing).
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "FLUXUS"; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\FLUXUS.exe"; Description: "{cm:LaunchProgram,FLUXUS}"; Flags: nowait postinstall skipifsilent
