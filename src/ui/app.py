@@ -135,6 +135,11 @@ class App(ctk.CTk):
         # "Start with Windows" checkbox in the ☰ menu: current state + setter.
         self.autostart_state: Optional[Callable[[], bool]] = None
         self.on_autostart_change: Optional[Callable[[bool], None]] = None
+        # Updates: a newer release found (version, page URL), how to open a URL, and a
+        # manual "check now".
+        self.update_available: Optional[tuple[str, str]] = None
+        self.on_open_url: Optional[Callable[[str], None]] = None
+        self.on_check_updates: Optional[Callable[[], None]] = None
         self.recording_probe: Optional[Callable[[], tuple[float, float]]] = None
 
         # ── Internal state ────────────────────────────────────────────────────
@@ -942,6 +947,11 @@ class App(ctk.CTk):
         sections, examples = self.command_menu()
         style = self._menu_style()
         menu = tk.Menu(parent or self, **style)
+        if self.update_available is not None and self.on_open_url is not None:
+            version, url = self.update_available
+            menu.add_command(label=f"⬆  Descargar FLUXUS {version}",
+                             command=lambda: self.on_open_url(url))
+            menu.add_separator()
         for section, items in sections:
             sub = tk.Menu(menu, **style)
             for label, say in items:
@@ -964,8 +974,15 @@ class App(ctk.CTk):
             menu.add_checkbutton(label="🚀  Iniciar con Windows", variable=var,
                                  onvalue=True, offvalue=False,
                                  command=lambda: self._toggle_autostart(var.get()))
+        if self.on_check_updates is not None:
+            menu.add_command(label="🔄  Buscar actualizaciones", command=self.on_check_updates)
         menu.add_command(label=f"FLUXUS v{__version__}", state="disabled")
         return menu
+
+    def set_update_available(self, version: str, url: str) -> None:
+        """A newer release exists: say so and offer it at the top of ☰ (main thread)."""
+        self.update_available = (version, url)
+        self.set_status(f"⬆ FLUXUS {version} disponible · ☰ para descargar")
 
     def _toggle_autostart(self, on: bool) -> None:
         if self.on_autostart_change is None:

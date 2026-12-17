@@ -298,6 +298,38 @@ def main() -> None:
     if autostart.supported():
         app.autostart_state = autostart.is_enabled
         app.on_autostart_change = autostart.set_enabled
+
+    # ── Updates: one request to GitHub; nothing is downloaded or installed ──
+    from src import updates
+
+    def check_updates(manual: bool) -> None:
+        try:
+            release = updates.check()
+        except updates.UpdateError as exc:
+            print(f"[FLUXUS] update check failed: {exc}")
+            if manual:
+                app.notify_error("No se pudo comprobar si hay actualizaciones")
+            return
+        if release is not None:
+            app.call_soon(lambda: app.set_update_available(release.version, release.url))
+        elif manual:
+            from src.version import __version__
+
+            app.set_status(f"✓ Tienes la última versión ({__version__})")
+
+    def check_updates_later() -> None:
+        import time
+
+        time.sleep(settings.UPDATE_CHECK_DELAY_SECONDS)
+        check_updates(manual=False)
+
+    import webbrowser
+
+    app.on_open_url = lambda url: webbrowser.open(url)
+    app.on_check_updates = lambda: threading.Thread(
+        target=check_updates, args=(True,), name="fluxus-update-check", daemon=True).start()
+    if settings.UPDATE_CHECK:
+        threading.Thread(target=check_updates_later, name="fluxus-update-check", daemon=True).start()
     app.on_run_command = run_command_text
     app.on_edit_commands = lambda: threading.Thread(target=edit_user_commands, daemon=True).start()
 
