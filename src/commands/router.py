@@ -16,27 +16,43 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Optional
 
+# Commands are understood in Spanish AND English, whatever the UI language.
+
 # Media actions and the phrases that trigger them (accent-folded, lowercase).
 _MEDIA = {
     "play_pause": ("pausa", "pausar", "para la musica", "reanuda", "reanudar", "continua",
                    "play", "reproduce", "dale al play", "pon la musica", "pon musica",
-                   "quita la pausa"),
-    "next": ("siguiente", "siguiente cancion", "pasa de cancion", "salta", "next"),
-    "previous": ("anterior", "cancion anterior", "vuelve a la anterior", "previous"),
-    "volume_up": ("sube volumen", "sube el volumen", "mas volumen", "subir volumen", "volumen arriba"),
+                   "quita la pausa",
+                   "pause", "pause the music", "resume", "unpause", "continue", "play music",
+                   "play the music", "play some music", "stop the music"),
+    "next": ("siguiente", "siguiente cancion", "pasa de cancion", "salta", "next",
+             "next song", "next track", "skip", "skip song", "skip this song"),
+    "previous": ("anterior", "cancion anterior", "vuelve a la anterior", "previous",
+                 "previous song", "previous track", "last song", "go back"),
+    "volume_up": ("sube volumen", "sube el volumen", "mas volumen", "subir volumen", "volumen arriba",
+                  "volume up", "turn it up", "turn up the volume", "turn the volume up", "louder"),
     "volume_down": ("baja volumen", "baja el volumen", "menos volumen", "bajar volumen",
-                    "volumen abajo"),
+                    "volumen abajo",
+                    "volume down", "turn it down", "turn down the volume", "turn the volume down",
+                    "quieter"),
     "mute": ("silencio", "silencia", "mutea", "mute", "quita el sonido", "pon el sonido",
-             "activa el sonido"),
+             "activa el sonido",
+             "unmute", "silence", "mute the sound"),
 }
 
-_OPEN_VERBS = ("abre", "abreme", "abrir", "ve a", "vete a", "entra en", "lanza", "inicia")
-_SEARCH_VERBS = ("busca", "buscame", "buscar", "googlea", "search")
+_OPEN_VERBS = ("abre", "abreme", "abrir", "ve a", "vete a", "entra en", "lanza", "inicia",
+               "open", "open up", "launch", "start", "go to", "take me to")
+_SEARCH_VERBS = ("busca", "buscame", "buscar", "googlea",
+                 "search", "search for", "look up", "look for", "google", "find")
 _MUSIC_VERBS = ("pon", "ponme", "reproduce", "reproduceme", "toca", "escucha", "quiero escuchar",
-                "quiero oir", "me apetece escuchar")
+                "quiero oir", "me apetece escuchar",
+                "play", "play me", "put on", "listen to", "i want to listen to")
 # What people say between the verb and the music itself.
 _MUSIC_FILLERS = ("un poco de musica", "algo de musica", "musica de", "musica", "canciones de",
-                  "la cancion", "una cancion de", "algo de", "un poco de", "a")
+                  "la cancion", "una cancion de", "algo de", "un poco de", "a",
+                  "some music by", "some music", "music by", "music", "songs by", "the song", "some")
+_POLITE = ("por favor", "oye", "eh", "venga", "vale",
+           "please", "hey", "ok", "okay", "can you", "could you")
 # Sites you can search in; "internet" means a plain web search.
 _SEARCH_SITES = ("youtube music", "youtube", "google maps", "google", "internet", "wikipedia",
                  "amazon", "github", "maps")
@@ -94,7 +110,9 @@ def parse(
     n_trigger = len(folded.split()) - len(rest.split()) if rest else len(folded.split())
     spoken = _original_tail(text, n_trigger)
     # Polite / filler words people say before the verb.
-    rest = _strip_prefix(rest, ("por favor", "oye", "eh", "venga", "vale")) or rest
+    rest = _strip_prefix(rest, _POLITE) or rest
+    if rest.endswith(" please"):
+        rest = rest[: -len(" please")]
 
     for action, phrases in _MEDIA.items():
         if rest in phrases or any(rest == p + " por favor" for p in phrases):
@@ -103,8 +121,10 @@ def parse(
     after = _strip_prefix(rest, _SEARCH_VERBS)
     if after is not None:
         where, n_tail = "", 0
-        m = re.match(rf"(?:en|por) ({_SITE_ALT}) (.+)", after)
-        m_end = re.match(rf"(.+?) (?:en|por) ({_SITE_ALT})$", after)
+        # "busca en YouTube gatos" / "search YouTube for cats" / "search on YouTube cats"
+        m = re.match(rf"(?:(?:en|por|on|in) )?({_SITE_ALT}) (?:for )?(.+)", after)
+        # "busca gatos en YouTube" / "search cats on YouTube"
+        m_end = re.match(rf"(.+?) (?:en|por|on|in) ({_SITE_ALT})$", after)
         if m:                                      # "busca en YouTube gatos"
             where, after = m.group(1), m.group(2)
         elif m_end:                                # "busca gatos en YouTube"
@@ -119,17 +139,21 @@ def parse(
 
     after = _strip_prefix(rest, _MUSIC_VERBS)
     if after is not None:
-        genre = bool(re.match(r"(un poco de |algo de )|musica\b", after))
+        genre = bool(re.match(r"(un poco de |algo de |some )|musica\b|music\b", after))
         after = _strip_prefix(after, _MUSIC_FILLERS) or after
+        n_tail = 0
+        if after.endswith(" music") and len(after.split()) > 1:   # "lofi music" → lofi
+            genre, n_tail = True, 1
+            after = after[: -len(" music")]
         if after:
-            n_prefix = len(fold(spoken).split()) - len(after.split())
-            query = _drop_words(spoken, n_prefix)
+            n_prefix = len(fold(spoken).split()) - len(after.split()) - n_tail
+            query = _drop_last_words(_drop_words(spoken, n_prefix), n_tail)
             if query:
                 return Command("music", query, where="genre" if genre else "", spoken=spoken)
 
     after = _strip_prefix(rest, _OPEN_VERBS)
     if after is not None:
-        target = re.sub(r"^(el|la|los|las|mi|un|una) ", "", after).strip()
+        target = re.sub(r"^(el|la|los|las|mi|un|una|the|my|a|an) ", "", after).strip()
         if target:
             return Command("open", target, spoken=spoken, raw=after.strip())
 

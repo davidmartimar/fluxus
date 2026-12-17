@@ -7,15 +7,14 @@ import threading
 
 from config import settings  # noqa: F401 — ensures env vars are loaded first
 from src import runtime
+from src import i18n
+from src.i18n import t
 
 # Before anything else imports libraries that write to stdout/stderr.
 runtime.setup_logging()
 
 
 _MIN_AUDIO_SECONDS = 0.3
-_MIC_NOT_RESPONDING = "El micrófono no responde (¿servicio Audio de Windows detenido?)"
-_AUDIO_NOT_RESPONDING = "El audio de Windows no responde"
-_AUDIO_FIX_HINT = "Reinicia el PC o el servicio Audio"
 
 
 def main() -> None:
@@ -26,10 +25,15 @@ def main() -> None:
     from src.prefs import Prefs
     from src.llm import Polisher, clean
     from src.commands import Actions, Outcome, load_user_commands, parse as parse_command
-    from src.commands.actions import SEARCH_EXAMPLES, STARTER_FILE, catalog, vocabulary_for_ai
+    from src.commands.actions import STARTER_FILE, catalog, search_examples, vocabulary_for_ai
 
     # Choices made in the UI last time; they override .env defaults.
     prefs = Prefs()
+
+    # Language before any widget exists: saved choice → .env → Windows' language.
+    language = prefs.get("ui_language") or settings.UI_LANGUAGE or i18n.detect_system_language()
+    i18n.set_language(language)
+    settings.apply_language(i18n.get_language())
 
     app = App()
     # Uses the system default mic until the device list arrives (see find_mics below).
@@ -57,7 +61,7 @@ def main() -> None:
             current = default_input_device()
         except Exception as exc:
             mics_found.set()
-            app.notify_error(f"No se pudieron listar los micrófonos: {exc}")
+            app.notify_error(t("err.mic_list", error=exc))
             return
         saved_mic = prefs.get("mic_name")
         if saved_mic:  # saved by name: indices change when devices are plugged/unplugged
@@ -69,10 +73,10 @@ def main() -> None:
 
     def warn_if_audio_stuck() -> None:
         if not mics_found.wait(settings.MIC_OPEN_TIMEOUT_SECONDS):
-            app.notify_error(_AUDIO_NOT_RESPONDING)
+            app.notify_error(t("err.audio_not_responding"))
             # Keep it visible in the mic picker; the status message fades after a while.
             app.call_soon(lambda: mics_found.is_set() or app.set_mic_unavailable(
-                "Audio de Windows no responde", hint=_AUDIO_FIX_HINT))
+                t("err.audio_short"), hint=t("err.audio_hint")))
 
     threading.Thread(target=find_mics, name="fluxus-find-mics", daemon=True).start()
     threading.Thread(target=warn_if_audio_stuck, name="fluxus-audio-watchdog", daemon=True).start()
@@ -97,7 +101,7 @@ def main() -> None:
         if not ai_busy.acquire(blocking=False):
             return
         try:
-            app.call_soon(lambda: app.set_ai_message("Buscando IA local…"))
+            app.call_soon(lambda: app.set_ai_message(t("ai.searching")))
             saved = prefs.get("llm_choice")
             # LM Studio's server port is configurable (Bionic uses 1235, not 1234):
             # ask `lms status` instead of guessing.
@@ -114,19 +118,19 @@ def main() -> None:
             elif _lms_path():
                 ai_action[0] = "start"
                 app.call_soon(lambda: app.set_ai_message(
-                    "LM Studio apagado · clic para encender", warn=True))
+                    t("ai.lms_off"), warn=True))
             else:
                 ai_action[0] = "scan"
-                app.call_soon(lambda: app.set_ai_message("Sin IA local · clic para buscar"))
+                app.call_soon(lambda: app.set_ai_message(t("ai.none")))
         finally:
             ai_busy.release()
 
     def start_lmstudio_then_find() -> None:
-        app.call_soon(lambda: app.set_ai_message("Encendiendo LM Studio…"))
-        app.set_status("Encendiendo el servidor de LM Studio…")
+        app.call_soon(lambda: app.set_ai_message(t("ai.lms_starting")))
+        app.set_status(t("status.lms_starting"))
         ok = _start_lmstudio_server()
         if not ok:
-            app.notify_error("No se pudo encender LM Studio")
+            app.notify_error(t("err.lms_start"))
         find_ai()
 
     def on_ai_action() -> None:
@@ -167,28 +171,29 @@ def main() -> None:
         try:
             copy_text(text)
         except ClipboardError as exc:
-            app.notify_error(f"Copia fallida: {exc}")
+            app.notify_error(t("err.copy_failed", error=exc))
 
     app.on_copy = copy_to_clipboard
 
     # Warm up the model in the background so the first transcribe doesn't pay model load cost.
     def warmup() -> None:
         model = getattr(stt, "model_name", "modelo")
-        app.set_status(f"Cargando {model}…")
+        app.set_status(t("status.loading_model", model=model))
         try:
             stt.warmup()
             # Re-read after warmup: auto mode may have fallen back from CUDA to CPU.
             device = getattr(stt, "device", "?")
             model = getattr(stt, "model_name", "")
-            app.set_status(f"Listo ({device.upper()} · {model})" if model else f"Listo ({device.upper()})")
+            app.set_status(t("status.ready_device_model", device=device.upper(), model=model)
+                           if model else t("status.ready_device", device=device.upper()))
         except Exception as exc:
-            app.notify_error(f"Modelo no cargado: {exc}")
+            app.notify_error(t("err.model_not_loaded", error=exc))
 
     def change_compute(choice: str) -> None:
         try:
             stt.set_device(choice)
         except Exception as exc:
-            app.notify_error(f"Cambio de compute fallido: {exc}")
+            app.notify_error(t("err.compute_change", error=exc))
             return
         prefs.update(compute=choice)
         threading.Thread(target=warmup, daemon=True).start()
@@ -207,7 +212,7 @@ def main() -> None:
     def on_record_start() -> None:
         paste_target[0] = focus.current_target()
         if mic_open_pending.is_set():
-            app.notify_error(_MIC_NOT_RESPONDING)
+            app.notify_error(t("err.mic_not_responding"))
             app.set_idle()
             return
 
@@ -239,12 +244,12 @@ def main() -> None:
             if not opened.is_set():
                 abandoned[0] = True
         if abandoned[0]:
-            app.notify_error(_MIC_NOT_RESPONDING)
+            app.notify_error(t("err.mic_not_responding"))
             app.set_idle()
             return
         mic_open_pending.clear()
         if error:
-            app.notify_error(f"Micrófono no disponible: {error[0]}")
+            app.notify_error(t("err.mic_unavailable", error=error[0]))
             app.set_idle()
 
     commands = Actions()
@@ -261,7 +266,7 @@ def main() -> None:
         returns text, which goes through the normal parser: nothing else can run."""
         if not (app.polish and polisher.available):
             return None
-        app.set_status("🧠 Interpretando…")
+        app.set_status(t("status.interpreting"))
         canonical = polisher.interpret_command(
             request, vocabulary_for_ai(commands.user_commands, commands.user_music))
         command = parse_command(canonical, require_trigger=False) if canonical else None
@@ -274,7 +279,7 @@ def main() -> None:
         """A command picked from the ☰ menu."""
         reload_user_commands()
         command = parse_command(say, require_trigger=False)
-        outcome = commands.run(command) if command else Outcome(False, "Comando vacío")
+        outcome = commands.run(command) if command else Outcome(False, t("err.empty_command"))
         app.notify_command(say, outcome.message, outcome.ok)
 
     def edit_user_commands() -> None:
@@ -286,11 +291,11 @@ def main() -> None:
                 commands_file.write_text(STARTER_FILE, encoding="utf-8")
             commands.start_file(str(commands_file))  # same opener as the commands (faked in tests)
         except OSError as exc:
-            app.notify_error(f"No se pudo abrir commands.json: {exc}")
+            app.notify_error(t("err.commands_file", error=exc))
 
     def command_menu():
         reload_user_commands()
-        return catalog(commands.user_commands, commands.user_music), SEARCH_EXAMPLES
+        return catalog(commands.user_commands, commands.user_music), search_examples()
 
     app.command_menu = command_menu
     from src import autostart
@@ -308,14 +313,14 @@ def main() -> None:
         except updates.UpdateError as exc:
             print(f"[FLUXUS] update check failed: {exc}")
             if manual:
-                app.notify_error("No se pudo comprobar si hay actualizaciones")
+                app.notify_error(t("err.update_check"))
             return
         if release is not None:
             app.call_soon(lambda: app.set_update_available(release.version, release.url))
         elif manual:
             from src.version import __version__
 
-            app.set_status(f"✓ Tienes la última versión ({__version__})")
+            app.set_status(t("status.up_to_date", version=__version__))
 
     def check_updates_later() -> None:
         import time
@@ -342,10 +347,10 @@ def main() -> None:
         audio = recorder.stop()
         try:
             if audio.duration_seconds() < _MIN_AUDIO_SECONDS:
-                app.notify_error("Audio demasiado corto")
+                app.notify_error(t("err.too_short"))
                 return
 
-            app.set_status("Transcribiendo…")
+            app.set_status(t("status.transcribing"))
             try:
                 text = stt.transcribe(audio)
             except Exception as exc:
@@ -368,26 +373,26 @@ def main() -> None:
 
             text = clean(text)  # basic cleanup: always on, free, instant
             if not text:
-                app.notify_error("Sin texto")
+                app.notify_error(t("err.no_text"))
                 return
 
             note = ""
             if app.polish and polisher.available:
-                app.set_status("Puliendo…")
+                app.set_status(t("status.polishing"))
                 polished = polisher.polish(text, app.polish_level)
                 text = polished.text
                 if polished.reason:  # AI unavailable/slow/rejected → basic-cleaned text
-                    note = " · sin pulir"
+                    note = t("status.not_polished")
                     print(f"[FLUXUS llm] not polished: {polished.reason}")
 
             app.notify_done(text)
             try:
                 result = deliver(text, paste_target[0], auto_paste=app.auto_paste)
             except ClipboardError as exc:
-                app.notify_error(f"Copia fallida: {exc}")
+                app.notify_error(t("err.copy_failed", error=exc))
                 return
             app.set_status(
-                ("✓ Pegado" if result is Delivery.PASTED else "✓ Copiado al portapapeles") + note
+                (t("status.pasted") if result is Delivery.PASTED else t("status.copied")) + note
             )
         finally:
             audio.clear()
@@ -448,7 +453,7 @@ def _start_lmstudio_server() -> bool:
 def run(single_instance: bool = True) -> int:
     """Start FLUXUS and return the exit code once the window is closed."""
     if single_instance and not runtime.acquire_single_instance():
-        runtime.show_error("FLUXUS", "FLUXUS ya está abierto.")
+        runtime.show_error("FLUXUS", t("dlg.already_open"))
         return 0
     try:
         main()

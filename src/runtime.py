@@ -82,7 +82,9 @@ def hard_exit(code: int) -> None:
 
 def report_fatal(exc: BaseException) -> None:
     traceback.print_exception(exc)
+    from src.i18n import t
+
     show_error(
-        "FLUXUS — error al arrancar",
-        f"{exc}\n\nDetalles en:\n{log_path()}",
+        t("dlg.start_error"),
+        f"{exc}\n\n{t('dlg.details')}\n{log_path()}",
     )

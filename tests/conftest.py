@@ -189,3 +189,24 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if "gui" in item.keywords:
             item.add_marker(skip)
+
+
+@pytest.fixture(autouse=True)
+def ui_language(monkeypatch):
+    """Spanish UI by default whatever the machine's language; tests switch with
+    `ui_language("en")`. The language is global state, so it's reset after each test."""
+    from config import settings
+    from src import i18n
+
+    monkeypatch.setattr(settings, "UI_LANGUAGE", "")
+    monkeypatch.setattr(i18n, "detect_system_language", lambda: "es")
+    saved = (settings.WHISPER_LANGUAGE, settings.WHISPER_INITIAL_PROMPT)
+
+    def use(code: str) -> None:
+        i18n.set_language(code)
+        settings.apply_language(code)
+
+    use("es")
+    yield use
+    i18n._language = "es"
+    settings.WHISPER_LANGUAGE, settings.WHISPER_INITIAL_PROMPT = saved

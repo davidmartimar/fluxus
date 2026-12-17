@@ -12,6 +12,7 @@ destroyed, and the exception is re-raised to pytest after the loop ends.
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 import types
@@ -190,7 +191,7 @@ class FakeLLMServer:
                 if any(f in body for f in server.reject_fields):
                     return self._send(400, {"error": "unrecognized field"})
                 dictation = body["messages"][-1]["content"]
-                dictation = dictation.removeprefix("<dictado>").removesuffix("</dictado>")
+                dictation = re.sub(r"</?(dictado|dictation)>", "", dictation)
                 reply = server.reply
                 if callable(reply):
                     reply = reply(dictation)

@@ -74,7 +74,8 @@ LAUNCHER = textwrap.dedent(r'''
 def test_process_exits_after_close_even_with_a_stuck_mic(tmp_path, mode, audio):
     script = tmp_path / "launch.py"
     script.write_text(LAUNCHER, encoding="utf-8")
-    env = {**__import__("os").environ, "LOCALAPPDATA": str(tmp_path), "PYTHONIOENCODING": "utf-8"}
+    env = {**__import__("os").environ, "LOCALAPPDATA": str(tmp_path), "PYTHONIOENCODING": "utf-8",
+           "FLUXUS_UI_LANGUAGE": "es"}   # the assert below is the Spanish message
     try:
         proc = subprocess.run(
             [sys.executable, str(script), str(ROOT), mode, audio],
