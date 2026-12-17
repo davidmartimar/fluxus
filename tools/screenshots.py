@@ -50,6 +50,7 @@ actions._fetch_html = lambda url: ""
 from src import autostart  # noqa: E402
 
 autostart._registry = types.SimpleNamespace(get=lambda: None, set=lambda c: None, delete=lambda: None)
+settings.UPDATE_CHECK = False   # no request to GitHub while taking screenshots
 settings.DATA_DIR = Path(os.environ["LOCALAPPDATA"]) / "FLUXUS"
 settings.APP_DIR = Path(tempfile.mkdtemp(prefix="fluxus-shots-app-"))
 

@@ -144,6 +144,22 @@ def run_key(monkeypatch) -> FakeRunKey:
 
 
 @pytest.fixture(autouse=True)
+def no_update_check(monkeypatch):
+    """Never ask GitHub for releases in tests: no start-up check, and any lookup
+    fails unless a test provides a fake answer."""
+    from config import settings
+    from src import updates
+
+    monkeypatch.setattr(settings, "UPDATE_CHECK", False)
+    monkeypatch.setattr(settings, "UPDATE_CHECK_DELAY_SECONDS", 0.0)
+
+    def offline(url, timeout=6.0):
+        raise OSError("network disabled in tests")
+
+    monkeypatch.setattr(updates, "_fetch_json", offline)
+
+
+@pytest.fixture(autouse=True)
 def data_dir(monkeypatch, tmp_path) -> Path:
     from config import settings
 
