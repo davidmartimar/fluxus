@@ -24,7 +24,7 @@
 2. Run it. It installs for your user only (no administrator rights), adds FLUXUS to the Start menu and, optionally, to the desktop and to Windows startup (you can change that later from FLUXUS: *☰ → 🚀 Iniciar con Windows*).
 3. Open FLUXUS. The first launch downloads the speech model (~1.6 GB `large-v3-turbo` with an NVIDIA GPU, ~480 MB `small` on CPU), so give it a minute.
 
-**Updating**: run the newer installer over the old one. Your settings, `.env` and `commands.json` are kept. If FLUXUS is open, the installer asks you to close it.
+**Updating**: FLUXUS tells you when a new version is out (*⬆ FLUXUS x.y.z disponible*; ☰ → *⬆ Descargar…* opens the release page). Run the newer installer over the old one. Your settings, `.env` and `commands.json` are kept. If FLUXUS is open, the installer asks you to close it.
 **Uninstalling**: *Settings → Apps → FLUXUS*, or *Desinstalar FLUXUS* in the Start menu.
 
 Requirements: Windows 10/11 (64-bit). An NVIDIA GPU is optional (needs the CUDA 12 runtime + cuDNN 9); without it FLUXUS uses the CPU.
@@ -57,7 +57,7 @@ Recording stops by itself after 2 minutes (configurable), with a countdown durin
 | 🧠 row | The AI used for polishing (auto-detected) — click to pick another model |
 | **Suave / A fondo** | Cleanup level (see below) |
 | **⚡** | Command mode: what you say is an order, not text |
-| **☰** | Every voice command (click one to run it), **🚀 Iniciar con Windows** on/off, edit your commands, version |
+| **☰** | Every voice command (click one to run it), **🚀 Iniciar con Windows** on/off, edit your commands, **🔄 Buscar actualizaciones**, version |
 
 Everything you choose (mic, GPU/CPU, switches, level, mode, window position) is remembered.
 
@@ -134,6 +134,7 @@ Settings live in a `.env` file next to `FLUXUS.exe` (copy `.env.example`). Choic
 | `FLUXUS_LLM_TIMEOUT_SECONDS` | `10` | Paste the basic-cleaned text if the AI takes longer |
 | `FLUXUS_COMMANDS_ENABLED` | `true` | Voice commands on/off |
 | `FLUXUS_COMMAND_TRIGGERS` | `comando,comandos` | Words that, at the start of a dictation, make it a command |
+| `FLUXUS_UPDATE_CHECK` | `true` | On start, ask GitHub (one request: your IP and the FLUXUS version) whether a newer release exists. Nothing is downloaded or installed automatically |
 
 ---
 

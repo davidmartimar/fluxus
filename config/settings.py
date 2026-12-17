@@ -54,6 +54,12 @@ VAD_THRESHOLD = float(os.getenv("FLUXUS_VAD_THRESHOLD", "0.35"))
 VAD_SPEECH_PAD_MS = int(os.getenv("FLUXUS_VAD_SPEECH_PAD_MS", "600"))
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 
+# --- Updates ---
+# On start, ask GitHub (one request) whether a newer FLUXUS was released, and say so.
+# Nothing is downloaded or installed automatically.
+UPDATE_CHECK = os.getenv("FLUXUS_UPDATE_CHECK", "true").lower() == "true"
+UPDATE_CHECK_DELAY_SECONDS = 15.0   # after start-up, so it doesn't compete with the model load
+
 # --- Voice commands ---
 # A dictation that *starts* with one of these words is run as a command
 # ("Comando, abre YouTube") instead of being pasted. Comma-separated.
