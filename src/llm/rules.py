@@ -27,8 +27,10 @@ _MARK = "\x00"  # placeholder for a removed filler while fixing capitalisation
 
 # The same word twice in a row (no punctuation in between).
 _STUTTER_RE = re.compile(r"\b(\w+)(?:\s+\1\b)+", re.IGNORECASE)
-# Doubles that are usually intentional emphasis in Spanish.
-_EMPHATIC = {"no", "sí", "si", "ya", "muy", "más", "bien", "nada", "ay", "ja"}
+# Doubles that are usually intentional: emphasis in Spanish, grammar in English
+# ("I know that that works", "she had had enough", "what it is is…").
+_EMPHATIC = {"no", "sí", "si", "ya", "muy", "más", "bien", "nada", "ay", "ja",
+             "that", "had", "is", "very", "so"}
 
 
 def clean(text: str) -> str:

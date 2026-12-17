@@ -25,7 +25,8 @@ python -m pytest -m "not gui"      # unit tests only, no windows
 python packaging\build.py
 python packaging\build.py --installer   # + dist\FLUXUS-Setup-<version>.exe (Inno Setup 6)
 
-# Regenerate README screenshots (fake data, opaque white backdrop: never captures the desktop)
+# Regenerate README screenshots in docs/screenshots/{es,en} (fake data, opaque white
+# backdrop: never captures the desktop). README.md is English, README.es.md Spanish.
 python tools\screenshots.py
 ```
 
@@ -59,6 +60,7 @@ FLUXUS is a layered pipeline. Each layer lives in its own package under `src/` a
 main.py                  ← entry point, boots UI
 config/settings.py       ← all runtime config (STT engine, LLM toggle, hotkey, etc.)
 src/
+  i18n.py    ← every user-facing string in "es" and "en"; t(key, **kw). No literal UI text elsewhere
   ui/        ← CustomTkinter floating widget (borderless, always-on-top, global hotkey)
   audio/     ← sounddevice recording, in-memory buffer, temp file cleanup
   stt/       ← abstract STT interface; local faster-whisper engine + OpenAI API fallback
@@ -84,6 +86,10 @@ Copy `.env.example` to `.env` and fill in API keys — never commit `.env`.
 
 Key settings:
 - `FLUXUS_STT_ENGINE`: `local` (default) or `api`
+- `FLUXUS_UI_LANGUAGE`: `es` | `en`; unset = prefs (☰ → 🌐) else Windows' language. `FLUXUS_LANGUAGE` /
+  `FLUXUS_INITIAL_PROMPT` follow it unless set (`settings.apply_language`); AI prompts, command vocabulary
+  and guard reasons too. Voice commands are parsed in both languages always. Tests run in "es"
+  (conftest `ui_language` fixture; call `ui_language("en")` to switch)
 - `FLUXUS_WHISPER_MODEL`: `tiny` | `base` | `small` | `medium` | `large-v3` | `large-v3-turbo` (unset = `large-v3-turbo` on CUDA, `small` on CPU)
 - `FLUXUS_HOTWORDS` / `FLUXUS_INITIAL_PROMPT`: vocabulary and punctuation-style hints for Whisper
 - `FLUXUS_LLM_ENABLED`: initial state of the "Pulir" switch (default `true`)
@@ -126,7 +132,7 @@ Improvements backlog (not tied to a layer):
 | `feat/recording-feedback` | Mic level meter while recording (bar / compact ring), elapsed timer, countdown + configurable max recording length | ✅ #14 |
 | `feat/polish-levels` | "Suave" / "A fondo" cleanup levels (prompt + guard per level), toggle next to the 🧠 row | ✅ #17 |
 | `chore/tests` | pytest suite for hardware-free parts (AudioData, device resolution, paste decisions, UI state machine) | ✅ #13 |
-| `feat/ui-language` | Language selector for the app's UI (and Whisper/prompts language to match) | ⏳ |
+| `feat/ui-language` | Spanish/English UI (`src/i18n.py`, ☰ → 🌐, live switch), English voice commands, AI prompts per language, Whisper follows the UI language, bilingual README + screenshots (v1.1.0) | ✅ |
 | `feat/installer` | Inno Setup installer (per-user, Start menu, optional desktop/autostart, upgrade in place), release workflow, README rewrite with screenshots | ✅ #23 |
 | `feat/push-to-talk` | Hold the hotkey / record button / Space (window focused) to talk; tap still toggles | ✅ #20 |
 | `feat/curated-commands` | Music plays directly (Lofi Girl live, first 24/7 live stream per style, artist → first video as a mix), Spanish Google News; all built-in sites/apps re-checked | ✅ #22 |

@@ -15,6 +15,7 @@ Keys (all optional):
     llm_choice     [server, model] AI model picked by the user, e.g. ["Ollama", "qwen3:4b"]
     full_pos       [x,y] window position in full mode (screen pixels)
     compact_pos    [x,y] window position in compact mode (screen pixels)
+    ui_language    str   "es" | "en" (☰ → 🌐)
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ from config import settings
 
 _KNOWN_KEYS = {"mic_name", "compute", "auto_paste", "compact", "polish", "polish_level",
                "llm_choice", "command_mode",
-               "full_pos", "compact_pos"}
+               "full_pos", "compact_pos", "ui_language"}
 
 
 def _valid(key: str, value: Any) -> bool:
@@ -39,6 +40,8 @@ def _valid(key: str, value: Any) -> bool:
         return value in ("auto", "cuda", "cpu")
     if key == "polish_level":
         return value in ("suave", "a fondo")
+    if key == "ui_language":
+        return value in ("es", "en")
     if key == "llm_choice":
         return (
             isinstance(value, (list, tuple))

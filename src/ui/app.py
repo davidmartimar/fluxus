@@ -48,6 +48,8 @@ import customtkinter as ctk
 from PIL import Image
 
 from config import settings
+from src import i18n
+from src.i18n import t
 from src.ui import _screen
 from src.ui._taskbar import (
     apply_taskbar_icon,
@@ -156,7 +158,7 @@ class App(ctk.CTk):
         self._worker = _SerialWorker("fluxus-pipeline")
         self._device_labels: dict[str, int] = {}
         # Why there is no mic to pick (shown in the picker); None = mics available.
-        self._mic_problem: Optional[str] = "Buscando micrófonos…"
+        self._mic_problem: Optional[str] = t("mic.searching").strip("🎤 ▾")
         self._current_transcript: str = ""
         # Plain bools (not Tk vars) so the pipeline thread can read them safely.
         self._auto_paste = settings.AUTO_PASTE
@@ -266,7 +268,7 @@ class App(ctk.CTk):
 
         self._polish_switch = ctk.CTkSwitch(
             title_bar,
-            text="Pulir",
+            text=t("ui.polish"),
             width=36,
             switch_width=26,
             switch_height=13,
@@ -281,7 +283,7 @@ class App(ctk.CTk):
 
         self._paste_switch = ctk.CTkSwitch(
             title_bar,
-            text="Pegar",
+            text=t("ui.paste"),
             width=36,
             switch_width=26,
             switch_height=13,
@@ -330,7 +332,7 @@ class App(ctk.CTk):
 
         self._status_label = ctk.CTkLabel(
             body,
-            text="Listo",
+            text=t("status.ready"),
             font=ctk.CTkFont(family="Segoe UI", size=11),
             text_color=_CLR_SUBTEXT,
             anchor="center",
@@ -345,7 +347,7 @@ class App(ctk.CTk):
 
         self._mic_btn = ctk.CTkButton(
             self._mic_frame,
-            text="🎤 Buscando micrófonos… ▾",
+            text=t("mic.searching"),
             fg_color="transparent",
             hover_color=_CLR_SURFACE,
             text_color=_CLR_SUBTEXT,
@@ -405,7 +407,7 @@ class App(ctk.CTk):
 
         self._ai_btn = ctk.CTkButton(
             self._ai_frame,
-            text="🧠 Buscando IA local…",
+            text="🧠 " + t("ai.searching"),
             fg_color="transparent",
             hover_color=_CLR_SURFACE,
             text_color=_CLR_SUBTEXT,
@@ -464,7 +466,7 @@ class App(ctk.CTk):
 
         self._copy_btn = ctk.CTkButton(
             transcript_frame,
-            text="Copiar",
+            text=t("ui.copy"),
             width=64,
             font=ctk.CTkFont(family="Segoe UI", size=10, weight="bold"),
             fg_color=_CLR_SURFACE,
@@ -515,7 +517,7 @@ class App(ctk.CTk):
 
         self._record_btn = ctk.CTkButton(
             record_row,
-            text="● Grabar",
+            text=t("ui.record"),
             font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
             fg_color=_CLR_IDLE,
             hover_color="#cc3333",
@@ -669,12 +671,12 @@ class App(ctk.CTk):
         self._flash = None  # a new recording cancels any pending success/error flash
         self._set_state(_RECORDING)
         self.clear_transcript()
-        self.set_status("Grabando…")
+        self.set_status(t("status.recording"))
         self._submit(self.on_record_start)
 
     def _stop_recording(self) -> None:
         self._set_state(_PROCESSING)
-        self.set_status("Procesando…")
+        self.set_status(t("status.processing"))
         self._submit(self.on_record_stop)
 
     def _set_state(self, state: str) -> None:
@@ -687,21 +689,21 @@ class App(ctk.CTk):
         cmd = self._command_mode
         if state == _IDLE:
             self._record_btn.configure(
-                text="⚡ Ordenar" if cmd else "● Grabar",
+                text=t("ui.order") if cmd else t("ui.record"),
                 fg_color=_CLR_COMMAND if cmd else _CLR_IDLE,
                 hover_color=_CLR_COMMAND_HOVER if cmd else "#cc3333",
                 state="normal",
             )
         elif state == _RECORDING:
             self._record_btn.configure(
-                text="■ Detener",
+                text=t("ui.stop"),
                 fg_color=_CLR_COMMAND_REC if cmd else _CLR_RECORDING,
                 hover_color=_CLR_COMMAND_REC if cmd else "#a33030",
                 state="normal",
             )
         else:
             self._record_btn.configure(
-                text="… Procesando", fg_color=_CLR_BUSY, state="disabled"
+                text=t("ui.processing_btn"), fg_color=_CLR_BUSY, state="disabled"
             )
         self._render_compact_btn()
 
@@ -761,7 +763,7 @@ class App(ctk.CTk):
         limit = settings.MAX_RECORDING_SECONDS
         if limit and elapsed >= limit:
             self._stop_recording()
-            self.set_status(f"⏱ Límite de {_fmt_time(limit)} alcanzado")
+            self.set_status(t("status.limit_reached", time=_fmt_time(limit)))
             return
 
         left = limit - elapsed if limit else None
@@ -774,10 +776,10 @@ class App(ctk.CTk):
             self._countdown = countdown
             self._render_compact_btn()
         if countdown is not None:
-            self._record_btn.configure(text=f"■ Detener  ⏱ {countdown}", fg_color=_CLR_WARN,
+            self._record_btn.configure(text=t("ui.stop_countdown", seconds=countdown), fg_color=_CLR_WARN,
                                        hover_color=_CLR_WARN)
         else:
-            self._record_btn.configure(text=f"■ Detener  {_fmt_time(elapsed)}")
+            self._record_btn.configure(text=t("ui.stop_time", time=_fmt_time(elapsed)))
         self.after(_METER_MS, lambda: self._meter_tick(gen))
 
     def _show_level(self, level: float) -> None:
@@ -806,7 +808,7 @@ class App(ctk.CTk):
         current: Optional[int] = None,
     ) -> None:
         """Populate the mic picker. `devices` is [(index, name), ...]."""
-        self._mic_problem = None if devices else "No se encontró ningún micrófono"
+        self._mic_problem = None if devices else t("mic.none_found")
         self._mic_btn.configure(text_color=_CLR_SUBTEXT)
         self._device_labels = {}
         labels: list[str] = []
@@ -830,7 +832,7 @@ class App(ctk.CTk):
             self._mic_combo.set(chosen_label)
             self._update_mic_btn_label(chosen_label)
         else:
-            self._mic_btn.configure(text="🎤 (sin micrófono)")
+            self._mic_btn.configure(text=t("mic.none"))
 
     @staticmethod
     def _unique_label(name: str, existing: list[str]) -> str:
@@ -933,11 +935,12 @@ class App(ctk.CTk):
 
     def _on_polish_toggled(self) -> None:
         self._polish = bool(self._polish_switch.get())
-        self.set_status("Pulido con IA activado" if self._polish else "Solo limpieza básica")
+        self.set_status(t("status.polish_on") if self._polish else t("status.polish_off"))
         self._emit_ui(polish=self._polish)
 
     def _render_level_btn(self) -> None:
-        self._level_btn.configure(text="A fondo" if self._polish_level == "a fondo" else "Suave")
+        self._level_btn.configure(
+            text=t("ui.level_deep") if self._polish_level == "a fondo" else t("ui.level_light"))
 
     def _build_command_menu(self, parent=None) -> Optional[tk.Menu]:
         """☰ menu. `parent` must be the menu it cascades from, if any (Tk requires
@@ -949,7 +952,7 @@ class App(ctk.CTk):
         menu = tk.Menu(parent or self, **style)
         if self.update_available is not None and self.on_open_url is not None:
             version, url = self.update_available
-            menu.add_command(label=f"⬆  Descargar FLUXUS {version}",
+            menu.add_command(label=t("menu.download", version=version),
                              command=lambda: self.on_open_url(url))
             menu.add_separator()
         for section, items in sections:
@@ -959,30 +962,57 @@ class App(ctk.CTk):
             menu.add_cascade(label=section, menu=sub)
         if examples:
             menu.add_separator()
-            menu.add_command(label="También puedes decir:", state="disabled")
+            menu.add_command(label=t("menu.also_say"), state="disabled")
             for line in examples:
                 menu.add_command(label=f"   {line}", state="disabled")
         if self.on_edit_commands is not None:
             menu.add_separator()
-            menu.add_command(label="✏  Editar mis comandos…", command=self.on_edit_commands)
+            menu.add_command(label=t("menu.edit_commands"), command=self.on_edit_commands)
         from src.version import __version__
 
         menu.add_separator()
         if self.autostart_state is not None:
             var = tk.BooleanVar(menu, value=bool(self.autostart_state()))
             menu._autostart_var = var          # keep it alive while the menu exists
-            menu.add_checkbutton(label="🚀  Iniciar con Windows", variable=var,
+            menu.add_checkbutton(label=t("menu.autostart"), variable=var,
                                  onvalue=True, offvalue=False,
                                  command=lambda: self._toggle_autostart(var.get()))
+        languages = tk.Menu(menu, tearoff=0)   # a cascade must be a child of its menu
+        lang_var = tk.StringVar(menu, value=i18n.get_language())
+        menu._language_var = lang_var
+        for code, name in i18n.LANGUAGES.items():
+            languages.add_radiobutton(label=name, value=code, variable=lang_var,
+                                      command=lambda c=code: self.set_language(c, notify=True))
+        menu.add_cascade(label=t("menu.language"), menu=languages)
         if self.on_check_updates is not None:
-            menu.add_command(label="🔄  Buscar actualizaciones", command=self.on_check_updates)
+            menu.add_command(label=t("menu.check_updates"), command=self.on_check_updates)
         menu.add_command(label=f"FLUXUS v{__version__}", state="disabled")
         return menu
+
+    def set_language(self, code: str, notify: bool = False) -> None:
+        """Switch the UI language live (main thread); Whisper and the AI follow it."""
+        if code not in i18n.LANGUAGES:
+            return
+        i18n.set_language(code)
+        settings.apply_language(code)
+        self._retranslate()
+        if notify:
+            self.set_status(t("status.language"))
+            self._emit_ui(ui_language=code)
+
+    def _retranslate(self) -> None:
+        """Re-apply every fixed label in the current language."""
+        self._polish_switch.configure(text=t("ui.polish"))
+        self._paste_switch.configure(text=t("ui.paste"))
+        self._copy_btn.configure(text=t("ui.copy"))
+        self._render_level_btn()
+        if self._state != _RECORDING:      # recording shows the running timer
+            self._set_state(self._state)
 
     def set_update_available(self, version: str, url: str) -> None:
         """A newer release exists: say so and offer it at the top of ☰ (main thread)."""
         self.update_available = (version, url)
-        self.set_status(f"⬆ FLUXUS {version} disponible · ☰ para descargar")
+        self.set_status(t("status.update_available", version=version))
 
     def _toggle_autostart(self, on: bool) -> None:
         if self.on_autostart_change is None:
@@ -990,9 +1020,9 @@ class App(ctk.CTk):
         try:
             self.on_autostart_change(on)
         except OSError as exc:
-            self.notify_error(f"No se pudo cambiar el inicio: {exc}")
+            self.notify_error(t("err.autostart", error=exc))
             return
-        self.set_status("Se iniciará con Windows" if on else "No se iniciará con Windows")
+        self.set_status(t("status.autostart_on") if on else t("status.autostart_off"))
 
     def _menu_style(self) -> dict:
         return dict(tearoff=0, bg=_CLR_SURFACE, fg=_CLR_TEXT, activebackground=_CLR_COMMAND,
@@ -1003,14 +1033,14 @@ class App(ctk.CTk):
         """Right-click menu of the compact button."""
         menu = tk.Menu(self, **self._menu_style())
         if self._command_mode:
-            menu.add_command(label="●  Cambiar a dictado", command=self._toggle_command_mode)
+            menu.add_command(label=t("menu.to_dictation"), command=self._toggle_command_mode)
         else:
-            menu.add_command(label="⚡  Cambiar a modo Comando", command=self._toggle_command_mode)
+            menu.add_command(label=t("menu.to_command"), command=self._toggle_command_mode)
         commands = self._build_command_menu(parent=menu)
         if commands is not None:
-            menu.add_cascade(label="☰  Comandos", menu=commands)
+            menu.add_cascade(label=t("menu.commands"), menu=commands)
         menu.add_separator()
-        menu.add_command(label="⤢  Expandir", command=lambda: self.set_compact(False))
+        menu.add_command(label=t("menu.expand"), command=lambda: self.set_compact(False))
         return menu
 
     def _show_compact_menu(self, event=None) -> None:
@@ -1036,8 +1066,8 @@ class App(ctk.CTk):
     def _toggle_command_mode(self) -> None:
         self.set_command_mode(not self._command_mode, notify=True)
         self.set_status(
-            "Modo Comando: lo que digas se ejecuta" if self._command_mode
-            else "Modo dictado: lo que digas se pega")
+            t("status.command_mode_on") if self._command_mode
+            else t("status.command_mode_off"))
 
     def set_command_mode(self, on: bool, notify: bool = False) -> None:
         self._command_mode = bool(on)
@@ -1059,8 +1089,8 @@ class App(ctk.CTk):
         self._polish_level = "suave" if self._polish_level == "a fondo" else "a fondo"
         self._render_level_btn()
         self.set_status(
-            "Limpieza a fondo: también rodeos" if self._polish_level == "a fondo"
-            else "Limpieza suave: solo muletillas")
+            t("status.level_deep") if self._polish_level == "a fondo"
+            else t("status.level_light"))
         self._emit_ui(polish_level=self._polish_level)
 
     @property
@@ -1077,7 +1107,7 @@ class App(ctk.CTk):
 
     def _on_paste_toggled(self) -> None:
         self._auto_paste = bool(self._paste_switch.get())
-        self.set_status("Auto-pegar activado" if self._auto_paste else "Solo copiar")
+        self.set_status(t("status.paste_on") if self._auto_paste else t("status.paste_off"))
         self._emit_ui(auto_paste=self._auto_paste)
 
     @property
@@ -1327,12 +1357,12 @@ class App(ctk.CTk):
             return
         if self.on_copy:
             self.on_copy(text)
-        self.set_status("✓ Copiado al portapapeles")
+        self.set_status(t("status.copied"))
 
     def notify_done(self, text: str) -> None:
         """Called by the pipeline when transcription is ready."""
         self.show_transcript(text)
-        self.set_status("Transcripción lista")
+        self.set_status(t("status.done"))
         self._post(lambda: self._flash_compact(_CLR_OK, "✓"))
 
     def notify_command(self, text: str, message: str, ok: bool) -> None:
@@ -1355,7 +1385,7 @@ class App(ctk.CTk):
             # Only clear our own error, and only while idle — never overwrite
             # "Grabando…" or a newer message that arrived in the meantime.
             if self._status_seq == seq and self._state == _IDLE:
-                self._apply_status("Listo")
+                self._apply_status(t("status.ready"))
 
         self.after(_ERROR_RESET_MS, reset)
 

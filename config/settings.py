@@ -45,6 +45,24 @@ _DEFAULT_PROMPTS = {
 WHISPER_INITIAL_PROMPT = os.getenv(
     "FLUXUS_INITIAL_PROMPT", _DEFAULT_PROMPTS.get(WHISPER_LANGUAGE, "")
 ).strip()
+
+# UI language: "es" | "en" | "" (= the saved choice, else Windows' display language).
+UI_LANGUAGE = os.getenv("FLUXUS_UI_LANGUAGE", "").strip().lower()
+# Unless set explicitly in .env, speech recognition and its style sample follow the
+# UI language (apply_language below).
+_LANGUAGE_EXPLICIT = "FLUXUS_LANGUAGE" in os.environ
+_PROMPT_EXPLICIT = "FLUXUS_INITIAL_PROMPT" in os.environ
+
+
+def apply_language(code: str) -> None:
+    """Make Whisper's language and punctuation sample follow the UI language."""
+    global WHISPER_LANGUAGE, WHISPER_INITIAL_PROMPT
+    if code not in _DEFAULT_PROMPTS:
+        return
+    if not _LANGUAGE_EXPLICIT:
+        WHISPER_LANGUAGE = code
+    if not _PROMPT_EXPLICIT:
+        WHISPER_INITIAL_PROMPT = _DEFAULT_PROMPTS.get(WHISPER_LANGUAGE, "")
 # Comma-separated words Whisper should favour (names, jargon): "FLUXUS, Kubernetes, Marcasombra"
 WHISPER_HOTWORDS = os.getenv("FLUXUS_HOTWORDS", "").strip()
 
@@ -65,7 +83,7 @@ UPDATE_CHECK_DELAY_SECONDS = 15.0   # after start-up, so it doesn't compete with
 # ("Comando, abre YouTube") instead of being pasted. Comma-separated.
 COMMANDS_ENABLED = os.getenv("FLUXUS_COMMANDS_ENABLED", "true").lower() == "true"
 COMMAND_TRIGGERS = tuple(
-    t.strip() for t in os.getenv("FLUXUS_COMMAND_TRIGGERS", "comando,comandos").split(",") if t.strip()
+    t.strip() for t in os.getenv("FLUXUS_COMMAND_TRIGGERS", "comando,comandos,command,commands").split(",") if t.strip()
 ) or ("comando",)
 
 # --- Text polishing ---

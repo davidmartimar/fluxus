@@ -1,5 +1,7 @@
 """
-Regenerate the README screenshots: python tools/screenshots.py  →  docs/screenshots/*.png
+Regenerate the README screenshots, in both UI languages:
+    python tools/screenshots.py          →  docs/screenshots/{es,en}/*.png
+    python tools/screenshots.py en       →  only docs/screenshots/en/
 
 Privacy by design: FLUXUS is semi-transparent, so a naive capture shows whatever is
 behind it. This script
@@ -19,16 +21,24 @@ import sys
 import tempfile
 import threading
 import time
+import subprocess
 import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "docs" / "screenshots"
+LANG = sys.argv[1] if len(sys.argv) > 1 else ""
+if __name__ == "__main__" and LANG not in ("es", "en"):
+    # One process per language: main.main() runs once per process.
+    for code in ("es", "en"):
+        subprocess.run([sys.executable, __file__, code], check=True)
+    sys.exit(0)
+OUT = ROOT / "docs" / "screenshots" / LANG
 MARGIN = 24
 
 # ── Isolation: no real hotkeys, clipboard, prefs, browser, keys, AI or audio ──
 os.environ["LOCALAPPDATA"] = tempfile.mkdtemp(prefix="fluxus-shots-")
 os.environ["FLUXUS_AUTO_PASTE"] = "true"
+os.environ["FLUXUS_UI_LANGUAGE"] = LANG
 sys.path.insert(0, str(ROOT))
 sys.modules["keyboard"] = types.SimpleNamespace(
     add_hotkey=lambda *a, **k: None, unhook_all_hotkeys=lambda: None,
@@ -61,8 +71,12 @@ import src.stt as stt_mod  # noqa: E402
 import src.ui.app as app_mod  # noqa: E402
 from tests.helpers import FakeLLMServer, FakeRecorder, FakeSTT  # noqa: E402
 
-SAMPLE = ("Hola, te escribo para confirmar la reunión del martes a las diez. "
+EN = LANG == "en"
+SAMPLE = ("Hi, I'm writing to confirm Tuesday's meeting at ten. I'll bring the "
+          "updated report and the project's next steps." if EN else
+          "Hola, te escribo para confirmar la reunión del martes a las diez. "
           "Llevaré el informe actualizado y los próximos pasos del proyecto.")
+MIC = "Microphone" if EN else "Micrófono"
 
 llm = FakeLLMServer(models=["qwen3-4b-instruct"], reply=lambda text: SAMPLE)
 settings.LLM_LOCAL_CANDIDATES = [("LM Studio", llm.url)]
@@ -76,7 +90,8 @@ class DemoSTT(FakeSTT):
 
 
 audio_mod.Recorder = lambda device=None: FakeRecorder(device)
-audio_mod.list_input_devices = lambda: [(0, "Micrófono (USB)"), (1, "Micrófono (Auriculares)")]
+audio_mod.list_input_devices = lambda: [(0, f"{MIC} (USB)"),
+                                        (1, f"{MIC} ({'Headset' if EN else 'Auriculares'})")]
 audio_mod.default_input_device = lambda: 0
 stt_mod.create_engine = DemoSTT
 
@@ -143,9 +158,12 @@ def scenario(app):
     grab(app, "full_done")
 
     app.set_command_mode(True)
-    app.notify_command("Pon música lofi", "🎵 Poniendo el directo de Lofi Girl", True); yield 2.0
+    from src.i18n import t
+
+    app.notify_command("Play lofi music" if EN else "Pon música lofi", t("cmd.playing_lofi"), True)
+    yield 2.0
     grab(app, "command_mode")
-    app.set_command_mode(False); app.clear_transcript(); app.set_status("Listo"); yield 0.3
+    app.set_command_mode(False); app.clear_transcript(); app.set_status(t("status.ready")); yield 0.3
 
     # Compact button: idle, recording (with level ring), command mode.
     app.set_compact(True); yield 0.4
@@ -163,7 +181,7 @@ def scenario(app):
     strip.save(OUT / "compact.png")
     for p in shots:
         p.unlink()
-    print("saved docs/screenshots/compact.png")
+    print(f"saved docs/screenshots/{LANG}/compact.png")
     app.set_command_mode(False); app.set_compact(False); yield 0.4
 
     # ☰ menu: Windows shows popup menus in a modal loop, so capture it from a thread
@@ -175,7 +193,7 @@ def scenario(app):
         box = (x - MARGIN, y - 340, x + app.winfo_width() + 260, y + app.winfo_height() + MARGIN)
         ImageGrab.grab(box, all_screens=True).save(OUT / "menu.png")
         crop_to_content(OUT / "menu.png")
-        print("saved docs/screenshots/menu.png")
+        print(f"saved docs/screenshots/{LANG}/menu.png")
         u.FindWindowW.restype = ctypes.c_void_p
         menu_hwnd = u.FindWindowW("#32768", None)
         if menu_hwnd:
