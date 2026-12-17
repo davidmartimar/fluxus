@@ -132,4 +132,7 @@ Improvements backlog (not tied to a layer):
 | `feat/curated-commands` | Music plays directly (Lofi Girl live, first 24/7 live stream per style, artist → first video as a mix), Spanish Google News; all built-in sites/apps re-checked | ✅ #22 |
 | `feat/autostart-toggle` | ☰ → "🚀 Iniciar con Windows" checkbox (HKCU Run value `FLUXUS`, shared with the installer option; uninstall always removes it; tests use a fake registry) | ✅ #24 |
 | `feat/more-commands` | More built-in voice commands | ⏳ |
+| `feat/update-check` | On start, check GitHub Releases for a newer version and show it (status line / ☰ entry) with a link to download the installer | ⏳ |
+| `feat/settings-window` | Settings window for what today needs `.env` (hotkey, language, max recording length, hold time…), saved to prefs | ⏳ |
+| `feat/custom-vocabulary` | Pass the user's vocabulary (`FLUXUS_HOTWORDS` / a list in settings) to AI polishing so names and jargon aren't "corrected" | ⏳ |
 | `feat/compact-command-toggle` | Compact right-click menu: ⚡ command mode ↔ dictation, ☰ commands, expand | ✅ #21 |
