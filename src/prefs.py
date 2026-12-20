@@ -17,6 +17,7 @@ Keys (all optional):
     compact_pos    [x,y] window position in compact mode (screen pixels)
     ui_language    str   "es" | "en" (☰ → 🌐)
     settings       dict  changes made in the ⚙ window (src/user_settings.py)
+    ai_keys        dict  provider → API key encrypted with DPAPI (src/secret_store.py)
 """
 
 from __future__ import annotations
@@ -31,7 +32,8 @@ from config import settings
 
 _KNOWN_KEYS = {"mic_name", "compute", "auto_paste", "compact", "polish", "polish_level",
                "llm_choice", "command_mode",
-               "full_pos", "compact_pos", "ui_language", "settings"}
+               "full_pos", "compact_pos", "ui_language", "settings",
+               "ai_keys"}
 
 
 def _valid(key: str, value: Any) -> bool:
@@ -45,6 +47,9 @@ def _valid(key: str, value: Any) -> bool:
         return value in ("es", "en")
     if key == "settings":
         return isinstance(value, dict)   # entries are checked by user_settings.clean()
+    if key == "ai_keys":
+        return isinstance(value, dict) and all(
+            isinstance(k, str) and isinstance(v, str) for k, v in value.items())
     if key == "llm_choice":
         return (
             isinstance(value, (list, tuple))
@@ -90,6 +95,12 @@ class Prefs:
                         self._data[key] = value
                         changed = True
             if changed:
+                self._save()
+
+    def remove(self, *keys: str) -> None:
+        """Forget saved values (back to the defaults)."""
+        with self._lock:
+            if any([self._data.pop(k, None) is not None for k in keys]):
                 self._save()
 
     # ── Internal ──────────────────────────────────────────────────────────────

@@ -1,3 +1,3 @@
 """FLUXUS version. Bump it before tagging a release (vX.Y.Z must match)."""
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"

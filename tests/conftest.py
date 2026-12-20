@@ -83,6 +83,7 @@ def no_real_ai_servers(monkeypatch):
     monkeypatch.setattr(settings, "LLM_BASE_URL", "")
     monkeypatch.setattr(settings, "LLM_MODEL", "")
     monkeypatch.setattr(settings, "LLM_API_KEY", "")
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "local")
     import main
 
     monkeypatch.setattr(main, "_lms_path", lambda: "")
@@ -228,5 +229,6 @@ def restore_user_settings(monkeypatch):
 
     for name in ("HOTKEY", "HOLD_SECONDS", "MAX_RECORDING_SECONDS", "WHISPER_MODEL",
                  "WHISPER_HOTWORDS", "LLM_TIMEOUT_SECONDS", "_LANGUAGE_EXPLICIT",
-                 "WHISPER_LANGUAGE", "WHISPER_INITIAL_PROMPT"):
+                 "WHISPER_LANGUAGE", "WHISPER_INITIAL_PROMPT", "LLM_PROVIDER", "LLM_BASE_URL",
+                 "LLM_MODEL", "LLM_API_KEY"):
         monkeypatch.setattr(settings, name, getattr(settings, name))

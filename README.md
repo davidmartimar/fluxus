@@ -14,7 +14,7 @@
 
 - 🔒 **Private by default**: speech-to-text runs locally (faster-whisper, GPU or CPU). Nothing leaves your PC unless you choose a cloud AI.
 - ⌨️ **Works in any app**: the text is copied and pasted where your cursor was.
-- 🧹 **Clean text**: fillers and stutters removed for free; optional AI polishing with any local model (Ollama, LM Studio…).
+- 🧹 **Clean text**: fillers and stutters removed for free; optional AI polishing with a local model (Ollama, LM Studio…) or your own OpenAI, Claude or Gemini key.
 - ⚡ **Voice commands**: open sites and apps, search, play music, control media.
 - 🌐 **English or Spanish**: the app, dictation and AI follow the language you pick; commands are understood in both.
 - 🪶 **Out of the way**: a small always-on-top widget that collapses into a single round button.
@@ -78,7 +78,17 @@ Everything you choose (language, mic, GPU/CPU, switches, level, mode, window pos
 - **Dictation language**: the same as the app (default), Spanish, English, or detect it (slower).
 - **Speech model**: automatic (by GPU/CPU) or a specific Whisper model. A model you haven't used before is downloaded the first time.
 - **Vocabulary**: names and jargon Whisper should recognise ("FLUXUS, Kubernetes…").
+
+<img src="docs/screenshots/en/settings-ai.png" alt="Settings window, AI page" width="380">
+
+The **AI for polishing** page chooses where polishing runs:
+
+- **Provider**: *Local* (default: Ollama, LM Studio, llama.cpp or Jan, found automatically), **OpenAI**, **Anthropic (Claude)**, **Google Gemini**, or any other **OpenAI-compatible** server (OpenRouter, Groq, Mistral, DeepSeek… give its URL).
+- **API key**: *Get a key ↗* opens the provider's page. The key is stored **encrypted with Windows (DPAPI)**, readable only by your Windows user on this PC, and never shown again; *Forget* deletes it.
+- **Model**: empty = automatic (the provider's fastest: `claude-haiku-5-5`, a GPT *mini*, Gemini *flash-lite*…). *Test* checks the key and loads the model list.
 - **AI time limit**: how long to wait for polishing before pasting the basic-cleaned text.
+
+With a cloud provider your dictations are sent to it to be polished, and usage is billed to your account (a dictation costs a tiny fraction of a cent; the tokens used are written to the log). Voice commands that need the AI use it too.
 
 **Defaults** puts back the values from `.env` (or the built-in ones).
 
@@ -93,7 +103,7 @@ Click **—** to shrink FLUXUS to a single round button: **click** to record/sto
 ## Text polishing
 
 1. **Basic cleanup, always on**: free, instant, offline. Removes hesitation sounds ("um", "uh") and stuttered words ("the the"). It's deliberately conservative: "Uh?" as a question, grammatical doubles ("that that", "had had") and names like "Emma" are kept.
-2. **AI polishing** (*Polish* on): removes fillers and fixes punctuation with **any OpenAI-compatible server**. Local and free servers are found automatically: **Ollama**, **LM Studio** (FLUXUS can start its server for you), **llama.cpp**, **Jan**. A paid API works too (see *Configuration*).
+2. **AI polishing** (*Polish* on): removes fillers and fixes punctuation with **any OpenAI-compatible server**. Local and free servers are found automatically: **Ollama**, **LM Studio** (FLUXUS can start its server for you), **llama.cpp**, **Jan**. Or a cloud API with your own key: OpenAI, Claude, Gemini… (see *Settings*).
    - **Light**: only fillers that never mean anything; your words and tone are kept.
    - **Deep**: also spoken detours ("I mean", "how do I put it") and self-corrections ("on Monday, no, sorry, on Tuesday" → "on Tuesday"). Your words are never replaced with synonyms.
 
@@ -150,9 +160,10 @@ Most of this can be changed in *☰ → ⚙ Settings…*. The rest, and the defa
 | `FLUXUS_VAD_SPEECH_PAD_MS` | `600` | Padding kept around speech so word starts aren't clipped |
 | `FLUXUS_LLM_ENABLED` | `true` | Initial state of *Polish* (AI polishing) |
 | `FLUXUS_POLISH_LEVEL` | `suave` | `suave` (Light) or `a fondo` (Deep) |
-| `FLUXUS_LLM_BASE_URL` | *(auto)* | OpenAI-compatible server. Empty = auto-detect a local one (Ollama `:11434`, LM Studio (port from `lms status`), llama.cpp `:8080`, Jan `:1337`). E.g. `https://api.openai.com/v1` |
-| `FLUXUS_LLM_MODEL` | *(auto)* | Model to use. Empty = the one picked in the 🧠 row, else the server's first model (`gpt-4o-mini` on OpenAI) |
-| `FLUXUS_LLM_API_KEY` | — | Key for a paid API (falls back to `OPENAI_API_KEY`) |
+| `FLUXUS_LLM_PROVIDER` | `local` | `local` (auto-detect), `openai`, `anthropic`, `gemini` or `custom` (= `FLUXUS_LLM_BASE_URL`). Usually set in ⚙ |
+| `FLUXUS_LLM_BASE_URL` | — | URL of a `custom` OpenAI-compatible server, e.g. `https://openrouter.ai/api/v1`. Local servers are auto-detected (Ollama `:11434`, LM Studio (port from `lms status`), llama.cpp `:8080`, Jan `:1337`) |
+| `FLUXUS_LLM_MODEL` | *(auto)* | Model to use. Empty = the one picked in the 🧠 row, else the provider's fastest |
+| `FLUXUS_LLM_API_KEY` | — | API key, if not saved (encrypted) in ⚙. `OPENAI_API_KEY` is used for OpenAI/custom only |
 | `FLUXUS_LLM_TIMEOUT_SECONDS` | `10` | Paste the basic-cleaned text if the AI takes longer |
 | `FLUXUS_COMMANDS_ENABLED` | `true` | Voice commands on/off |
 | `FLUXUS_COMMAND_TRIGGERS` | `comando,comandos,command,commands` | Words that, at the start of a dictation, make it a command |
@@ -163,7 +174,10 @@ Most of this can be changed in *☰ → ⚙ Settings…*. The rest, and the defa
 ## Troubleshooting
 
 **The 🧠 row says "No local AI" / "LM Studio is off".**
-No AI server is running. Start Ollama or LM Studio (clicking the row starts LM Studio's server for you), then click the row to search again. Dictation still works without it, with the basic cleanup.
+No AI server is running. Start Ollama or LM Studio (clicking the row starts LM Studio's server for you), then click the row to search again, or choose a cloud provider in ⚙. Dictation still works without it, with the basic cleanup.
+
+**The 🧠 row says "API key missing" / "isn't answering".**
+Click it: it opens ⚙ → *AI for polishing*. Paste the key and press *Test*; the error says what's wrong (an invalid key is *HTTP 401*; no credit or too many requests, usually *HTTP 429*).
 
 **"The microphone isn't responding" / "Windows audio isn't responding", or your mic is missing.**
 Windows' audio service is stopped or stuck. It affects every app, not just FLUXUS (a sign: only *WDM-KS* devices are listed). Reboot, or run `Restart-Service Audiosrv -Force` in an **administrator** PowerShell, and check that Windows' Voice Recorder works.
