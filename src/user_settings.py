@@ -24,6 +24,7 @@ MAX_RECORDING_CHOICES = (30, 60, 120, 300, 600, 0)   # seconds; 0 = no limit
 HOLD_RANGE = (0.2, 1.5)
 TIMEOUT_RANGE = (3.0, 60.0)
 HOTWORDS_MAX_CHARS = 500
+AI_PROVIDERS = ("local", "openai", "anthropic", "gemini", "custom")
 
 def current() -> dict[str, Any]:
     """What is in effect now (defaults + saved changes)."""
@@ -35,6 +36,9 @@ def current() -> dict[str, Any]:
         "whisper_model": settings.WHISPER_MODEL,
         "hotwords": settings.WHISPER_HOTWORDS,
         "llm_timeout_seconds": settings.LLM_TIMEOUT_SECONDS,
+        "ai_provider": settings.LLM_PROVIDER,
+        "ai_base_url": settings.LLM_BASE_URL,
+        "ai_model": settings.LLM_MODEL,
     }
 
 
@@ -42,8 +46,10 @@ def current() -> dict[str, Any]:
 DEFAULTS = current()
 
 KEYS = ("hotkey", "hold_seconds", "max_recording_seconds", "dictation_language",
-        "whisper_model", "hotwords", "llm_timeout_seconds")
-
+        "whisper_model", "hotwords", "llm_timeout_seconds",
+        "ai_provider", "ai_base_url", "ai_model")
+# What decides which AI server is used: changing any of these re-runs the AI search.
+AI_KEYS = ("ai_provider", "ai_base_url", "ai_model")
 
 
 
@@ -58,6 +64,13 @@ def _ok(key: str, value: Any) -> bool:
         return value in DICTATION_LANGUAGES
     if key == "whisper_model":
         return value in WHISPER_MODELS
+    if key == "ai_provider":
+        return value in AI_PROVIDERS
+    if key == "ai_base_url":
+        return isinstance(value, str) and len(value) <= 300 and (
+            not value or value.startswith(("http://", "https://")))
+    if key == "ai_model":
+        return isinstance(value, str) and len(value) <= 120
     if key == "hotwords":
         return isinstance(value, str) and len(value) <= HOTWORDS_MAX_CHARS
     if key == "llm_timeout_seconds":
@@ -105,5 +118,11 @@ def apply(values: dict[str, Any], ui_language: str) -> None:
         settings.WHISPER_HOTWORDS = values["hotwords"].strip()
     if "llm_timeout_seconds" in values:
         settings.LLM_TIMEOUT_SECONDS = float(values["llm_timeout_seconds"])
+    if "ai_provider" in values:
+        settings.LLM_PROVIDER = values["ai_provider"]
+    if "ai_base_url" in values:
+        settings.LLM_BASE_URL = values["ai_base_url"].strip().rstrip("/")
+    if "ai_model" in values:
+        settings.LLM_MODEL = values["ai_model"].strip()
     if "dictation_language" in values:
         settings.set_dictation_language(values["dictation_language"], ui_language)

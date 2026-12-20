@@ -14,7 +14,7 @@
 
 - 🔒 **Privado por defecto**: el reconocimiento de voz funciona en tu PC (faster-whisper, GPU o CPU). Nada sale de tu equipo salvo que elijas una IA en la nube.
 - ⌨️ **Funciona en cualquier programa**: el texto se copia y se pega donde tenías el cursor.
-- 🧹 **Texto limpio**: muletillas y repeticiones fuera, gratis; pulido opcional con cualquier modelo local (Ollama, LM Studio…).
+- 🧹 **Texto limpio**: muletillas y repeticiones fuera, gratis; pulido opcional con un modelo local (Ollama, LM Studio…) o con tu clave de OpenAI, Claude o Gemini.
 - ⚡ **Comandos de voz**: abre webs y programas, busca, pon música, controla la reproducción.
 - 🌐 **En español o en inglés**: la app, el dictado y la IA siguen el idioma que elijas; los comandos se entienden en los dos.
 - 🪶 **No estorba**: una ventanita siempre visible que se reduce a un único botón redondo.
@@ -78,7 +78,17 @@ Todo lo que eliges (idioma, micrófono, GPU/CPU, interruptores, nivel, modo, pos
 - **Idioma del dictado**: el mismo que la app (por defecto), español, inglés, o detectarlo solo (más lento).
 - **Modelo de voz**: automático (según GPU/CPU) o un modelo de Whisper concreto. Un modelo que no hayas usado antes se descarga la primera vez.
 - **Vocabulario**: nombres y jerga que Whisper debe reconocer ("FLUXUS, Kubernetes…").
+
+<img src="docs/screenshots/es/settings-ai.png" alt="Ventana de ajustes, página de IA" width="380">
+
+La página **IA para pulir** elige dónde se pule el texto:
+
+- **Proveedor**: *Local* (por defecto: Ollama, LM Studio, llama.cpp o Jan, detectados solos), **OpenAI**, **Anthropic (Claude)**, **Google Gemini**, u otro servidor **compatible con OpenAI** (OpenRouter, Groq, Mistral, DeepSeek… indicando su URL).
+- **Clave de API**: *Crear clave ↗* abre la página del proveedor. La clave se guarda **cifrada con Windows (DPAPI)**, solo la puede leer tu usuario de Windows en este PC, y no se vuelve a mostrar; *Olvidar* la borra.
+- **Modelo**: vacío = automático (el más rápido del proveedor: `claude-haiku-5-5`, un GPT *mini*, Gemini *flash-lite*…). *Probar* comprueba la clave y carga la lista de modelos.
 - **Espera máxima de la IA**: cuánto esperar al pulido antes de pegar el texto con la limpieza básica.
+
+Con un proveedor en la nube tus dictados se le envían para pulirlos, y el uso se cobra en tu cuenta (un dictado cuesta una fracción mínima de céntimo; los tokens usados quedan en el log). Los comandos de voz que necesitan IA también lo usan.
 
 **Valores por defecto** recupera los valores del `.env` (o los de serie).
 
@@ -93,7 +103,7 @@ Pulsa **—** para reducir FLUXUS a un único botón redondo: **clic** para grab
 ## Pulido del texto
 
 1. **Limpieza básica, siempre activa**: gratis, instantánea y sin conexión. Quita los sonidos de duda ("eh", "mmm") y las palabras repetidas ("que que"). Es prudente a propósito: "¿Eh?" como pregunta, "no no" o nombres como "Emma" se respetan.
-2. **Pulido con IA** (*Pulir* activado): quita muletillas y corrige la puntuación con **cualquier servidor compatible con OpenAI**. Los servidores locales y gratuitos se detectan solos: **Ollama**, **LM Studio** (FLUXUS puede encender su servidor por ti), **llama.cpp**, **Jan**. También sirve una API de pago (ver *Configuración*).
+2. **Pulido con IA** (*Pulir* activado): quita muletillas y corrige la puntuación con **cualquier servidor compatible con OpenAI**. Los servidores locales y gratuitos se detectan solos: **Ollama**, **LM Studio** (FLUXUS puede encender su servidor por ti), **llama.cpp**, **Jan**. O una API en la nube con tu propia clave: OpenAI, Claude, Gemini… (ver *Ajustes*).
    - **Suave**: solo las muletillas que nunca significan nada; se conservan tus palabras y tu tono.
    - **A fondo**: también los rodeos ("quiero decir", "¿cómo te lo digo?") y las autocorrecciones ("el lunes, no, perdón, el martes" → "el martes"). Nunca cambia tus palabras por sinónimos.
 
@@ -150,9 +160,10 @@ Casi todo esto se puede cambiar en *☰ → ⚙ Ajustes…*. El resto, y los val
 | `FLUXUS_VAD_SPEECH_PAD_MS` | `600` | Margen alrededor de la voz para no cortar el principio de las palabras |
 | `FLUXUS_LLM_ENABLED` | `true` | Estado inicial de *Pulir* (pulido con IA) |
 | `FLUXUS_POLISH_LEVEL` | `suave` | `suave` o `a fondo` |
-| `FLUXUS_LLM_BASE_URL` | *(auto)* | Servidor compatible con OpenAI. Vacío = detecta uno local (Ollama `:11434`, LM Studio (puerto de `lms status`), llama.cpp `:8080`, Jan `:1337`). Ej.: `https://api.openai.com/v1` |
-| `FLUXUS_LLM_MODEL` | *(auto)* | Modelo a usar. Vacío = el elegido en la fila 🧠, si no el primero del servidor (`gpt-4o-mini` en OpenAI) |
-| `FLUXUS_LLM_API_KEY` | — | Clave de una API de pago (si no, usa `OPENAI_API_KEY`) |
+| `FLUXUS_LLM_PROVIDER` | `local` | `local` (detección automática), `openai`, `anthropic`, `gemini` o `custom` (= `FLUXUS_LLM_BASE_URL`). Normalmente se elige en ⚙ |
+| `FLUXUS_LLM_BASE_URL` | — | URL de un servidor `custom` compatible con OpenAI, p. ej. `https://openrouter.ai/api/v1`. Los locales se detectan solos (Ollama `:11434`, LM Studio (puerto de `lms status`), llama.cpp `:8080`, Jan `:1337`) |
+| `FLUXUS_LLM_MODEL` | *(auto)* | Modelo a usar. Vacío = el elegido en la fila 🧠, si no el más rápido del proveedor |
+| `FLUXUS_LLM_API_KEY` | — | Clave de API, si no está guardada (cifrada) en ⚙. `OPENAI_API_KEY` solo se usa para OpenAI/custom |
 | `FLUXUS_LLM_TIMEOUT_SECONDS` | `10` | Si la IA tarda más, pega el texto con la limpieza básica |
 | `FLUXUS_COMMANDS_ENABLED` | `true` | Activa o desactiva los comandos de voz |
 | `FLUXUS_COMMAND_TRIGGERS` | `comando,comandos,command,commands` | Palabras que, al principio del dictado, lo convierten en comando |
@@ -163,7 +174,10 @@ Casi todo esto se puede cambiar en *☰ → ⚙ Ajustes…*. El resto, y los val
 ## Problemas frecuentes
 
 **La fila 🧠 dice "Sin IA local" / "LM Studio apagado".**
-No hay ningún servidor de IA en marcha. Abre Ollama o LM Studio (al hacer clic en la fila, FLUXUS enciende el servidor de LM Studio), y vuelve a hacer clic para buscar. El dictado sigue funcionando sin IA, con la limpieza básica.
+No hay ningún servidor de IA en marcha. Abre Ollama o LM Studio (al hacer clic en la fila, FLUXUS enciende el servidor de LM Studio), y vuelve a hacer clic para buscar, o elige un proveedor en la nube en ⚙. El dictado sigue funcionando sin IA, con la limpieza básica.
+
+**La fila 🧠 dice "falta la clave de API" / "no responde".**
+Haz clic: abre ⚙ → *IA para pulir*. Pega la clave y pulsa *Probar*; el error dice qué pasa (una clave no válida es *HTTP 401*; sin saldo o con demasiadas peticiones, suele ser *HTTP 429*).
 
 **"El micrófono no responde" / "El audio de Windows no responde", o no aparece tu micrófono.**
 El servicio de audio de Windows está parado o colgado. Afecta a todos los programas, no solo a FLUXUS (una pista: solo aparecen dispositivos *WDM-KS*). Reinicia el PC, o ejecuta `Restart-Service Audiosrv -Force` en un PowerShell **de administrador**, y comprueba que la Grabadora de voz de Windows funciona.

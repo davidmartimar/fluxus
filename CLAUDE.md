@@ -101,8 +101,12 @@ Key settings:
   program starts and media keys (conftest `command_effects`)
 - `FLUXUS_POLISH_LEVEL`: `suave` | `a fondo` — initial level; each has its own prompt/examples
   (`src/llm/polish.py`) and guard thresholds (`src/llm/guard.py`)
-- `FLUXUS_LLM_BASE_URL` / `FLUXUS_LLM_MODEL` / `FLUXUS_LLM_API_KEY`: empty = auto-detect a local
-  OpenAI-compatible server (`settings.LLM_LOCAL_CANDIDATES`); tests never probe real servers (conftest)
+- `FLUXUS_LLM_PROVIDER` (`local` | `openai` | `anthropic` | `gemini` | `custom`) / `FLUXUS_LLM_BASE_URL` (custom) /
+  `FLUXUS_LLM_MODEL` / `FLUXUS_LLM_API_KEY`: `local` = auto-detect an OpenAI-compatible server
+  (`settings.LLM_LOCAL_CANDIDATES`). Providers live in `src/llm/providers.py`; Claude uses the native Messages
+  API (`client._chat_anthropic`: effort low, thinking off when allowed, no temperature), the rest chat completions.
+  ⚙ → AI stores keys DPAPI-encrypted in prefs `ai_keys` (`src/secret_store.py`, never plain text, never shown
+  back). Tests never probe real servers (conftest); "cloud" tests use FakeLLMServer(anthropic=True)
 - `FLUXUS_WHISPER_DEVICE`: `auto` (CUDA → CPU fallback) | `cuda` | `cpu`
 - `FLUXUS_HOTKEY`: default `ctrl+shift+space`; tap = toggle, hold > `FLUXUS_HOLD_SECONDS` (0.4) = push-to-talk.
   Same rule for the record button and Space (window focus only) — `App._press/_release`
@@ -143,5 +147,6 @@ Improvements backlog (not tied to a layer):
 | `feat/more-commands` | More built-in voice commands | ⏳ |
 | `feat/update-check` | Start-up check of GitHub's latest release (`src/updates.py`, one request, `FLUXUS_UPDATE_CHECK`), status notice + ☰ "Descargar"/"Buscar actualizaciones"; never downloads/installs; tests block the network | ✅ #26 |
 | `feat/settings-window` | ☰ → ⚙ window (`src/ui/settings_window.py`) for hotkey (captured from Tk key events, global hotkey paused meanwhile), hold time, recording limit, dictation language, Whisper model, vocabulary (Whisper hotwords), AI time limit; `src/user_settings.py` validates/applies live, prefs `settings` holds only changes from the .env defaults (v1.2.0) | ✅ |
+| `feat/cloud-ai` | ⚙ → AI page: OpenAI, Claude (Messages API), Gemini or any OpenAI-compatible URL for polishing, API key encrypted with DPAPI, model list + Test; settings window shows the FLUXUS icon (v1.3.0) | ✅ |
 | `feat/custom-vocabulary` | Pass the user's vocabulary (`FLUXUS_HOTWORDS` / a list in settings) to AI polishing so names and jargon aren't "corrected" | ⏳ |
 | `feat/compact-command-toggle` | Compact right-click menu: ⚡ command mode ↔ dictation, ☰ commands, expand | ✅ #21 |

@@ -149,11 +149,13 @@ class FakeLLMServer:
 
     `reply` decides each chat answer: a string (returned as content), a callable
     (user dictation → content), or ("status", code) / ("sleep", seconds, content).
-    Every request body is recorded in `requests`.
+    Every request body is recorded in `requests` (with `_auth` / `_headers`).
+    With anthropic=True it speaks Anthropic's Messages API instead (POST /v1/messages,
+    x-api-key), so Claude support is tested without the real API.
     """
 
     def __init__(self, models=("model-a", "text-embedding-x", "model-b"), reply=None,
-                 reject_fields=()):
+                 reject_fields=(), anthropic=False, key=""):
         import json
         import threading
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -163,6 +165,8 @@ class FakeLLMServer:
         self.requests: list[dict] = []
         # Body fields this server refuses with HTTP 400 (like a strict server would).
         self.reject_fields = tuple(reject_fields)
+        self.anthropic = anthropic
+        self.key = key            # if set, requests without it get HTTP 401
         server = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -177,7 +181,16 @@ class FakeLLMServer:
                 self.end_headers()
                 self.wfile.write(body)
 
+            def _authorized(self):
+                if not server.key:
+                    return True
+                given = (self.headers.get("x-api-key") if server.anthropic
+                         else (self.headers.get("Authorization") or "").removeprefix("Bearer "))
+                return given == server.key
+
             def do_GET(self):
+                if not self._authorized():
+                    return self._send(401, {"error": {"message": "invalid api key"}})
                 if self.path == "/v1/models":
                     self._send(200, {"data": [{"id": m} for m in server.models]})
                 else:
@@ -187,9 +200,17 @@ class FakeLLMServer:
                 length = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(length) or b"{}")
                 body["_auth"] = self.headers.get("Authorization")
+                body["_headers"] = {k.lower(): v for k, v in self.headers.items()}
+                body["_path"] = self.path
                 server.requests.append(body)
-                if any(f in body for f in server.reject_fields):
-                    return self._send(400, {"error": "unrecognized field"})
+                if not self._authorized():
+                    return self._send(401, {"error": {"message": "invalid api key"}})
+                rejected = [f for f in server.reject_fields if f in body]
+                if rejected:
+                    hint = (" Use 'max_completion_tokens' instead."     # OpenAI's wording
+                            if rejected[0] == "max_tokens" else "")
+                    return self._send(400, {"error": {
+                        "message": f"Unsupported parameter: '{rejected[0]}'.{hint}"}})
                 dictation = body["messages"][-1]["content"]
                 dictation = re.sub(r"</?(dictado|dictation)>", "", dictation)
                 reply = server.reply
@@ -200,6 +221,12 @@ class FakeLLMServer:
                 if isinstance(reply, tuple) and reply[0] == "sleep":
                     time.sleep(reply[1])
                     reply = reply[2]
+                if server.anthropic:
+                    return self._send(200, {
+                        "content": [{"type": "thinking", "thinking": "…"},
+                                    {"type": "text", "text": reply}],
+                        "usage": {"input_tokens": 10, "output_tokens": 5},
+                    })
                 self._send(200, {
                     "choices": [{"message": {"role": "assistant", "content": reply}}],
                     "usage": {"prompt_tokens": 10, "completion_tokens": 5},

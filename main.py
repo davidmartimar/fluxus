@@ -23,8 +23,9 @@ def main() -> None:
     from src.audio import Recorder, default_input_device, list_input_devices
     from src.stt import create_engine
     from src.prefs import Prefs
-    from src import user_settings
-    from src.llm import Polisher, clean
+    from src import secret_store, user_settings
+    from src.llm import Polisher, clean, providers
+    from src.llm import client as llm_client
     from src.commands import Actions, Outcome, load_user_commands, parse as parse_command
     from src.commands.actions import STARTER_FILE, catalog, search_examples, vocabulary_for_ai
 
@@ -37,6 +38,22 @@ def main() -> None:
     settings.apply_language(i18n.get_language())
     # Changes saved in the ⚙ window win over .env (before the hotkey is registered).
     user_settings.apply(user_settings.clean(prefs.get("settings")), i18n.get_language())
+
+    # API keys: the one saved (encrypted) in ⚙ for the chosen provider, else .env's.
+    env_key = settings.LLM_API_KEY_ENV
+
+    def api_key_for(provider: str) -> str:
+        stored = (prefs.get("ai_keys") or {}).get(provider)
+        if stored:
+            try:
+                return secret_store.unprotect(stored)
+            except secret_store.SecretError as exc:      # e.g. prefs copied from another PC
+                print(f"[FLUXUS] saved {provider} API key unusable: {exc}")
+        if settings.LLM_API_KEY_EXPLICIT or provider in ("openai", "custom"):
+            return env_key        # OPENAI_API_KEY never goes to Claude or Gemini
+        return ""
+
+    settings.LLM_API_KEY = api_key_for(settings.LLM_PROVIDER)
 
     app = App()
     # Uses the system default mic until the device list arrives (see find_mics below).
@@ -118,6 +135,17 @@ def main() -> None:
                 current = polisher.label
                 app.call_soon(lambda: app.set_ai_choices(labels, current))
                 warm_up()
+            elif settings.LLM_PROVIDER != "local":
+                # A cloud provider that didn't answer: the row opens ⚙ to fix it.
+                ai_action[0] = "settings"
+                name = providers.PROVIDERS[settings.LLM_PROVIDER].name or "API"
+                why = polisher.last_error
+                message = (t("ai.no_key", provider=name) if why == "no_key"
+                           else t("ai.no_url") if why == "no_url"
+                           else t("ai.cloud_error", provider=name))
+                if why not in ("no_key", "no_url"):
+                    print(f"[FLUXUS llm] {name}: {why}")
+                app.call_soon(lambda: app.set_ai_message(message, warn=True))
             elif _lms_path():
                 ai_action[0] = "start"
                 app.call_soon(lambda: app.set_ai_message(
@@ -137,6 +165,9 @@ def main() -> None:
         find_ai()
 
     def on_ai_action() -> None:
+        if ai_action[0] == "settings":
+            app.open_settings()
+            return
         target = start_lmstudio_then_find if ai_action[0] == "start" else find_ai
         threading.Thread(target=target, name="fluxus-llm-find", daemon=True).start()
 
@@ -205,18 +236,37 @@ def main() -> None:
 
     def save_settings(values: dict) -> str | None:
         """⚙ window → Save. Returns None, or the error to show in the window."""
+        new_key = values.pop("ai_api_key", "").strip()        # "" = keep the saved one
+        forget_key = values.pop("ai_api_key_forget", False)
         values = {**user_settings.current(), **values}
         values["hotkey"] = values["hotkey"].strip().lower()
         wrong = user_settings.validate(values)
         if wrong:
             return t("settings.err_invalid", field=t(f"settings.{wrong}"))
         before = user_settings.current()
+        provider = values["ai_provider"]
+        if new_key or forget_key:
+            keys = dict(prefs.get("ai_keys") or {})
+            if forget_key:
+                keys.pop(provider, None)
+            if new_key:
+                try:
+                    keys[provider] = secret_store.protect(new_key)
+                except secret_store.SecretError as exc:
+                    return t("settings.err_key_store", error=exc)
+            prefs.update(ai_keys=keys)
         if values["hotkey"] != before["hotkey"]:
             error = app.set_hotkey(values["hotkey"])
             if error:
                 return t("settings.err_hotkey", hotkey=values["hotkey"], error=error)
+        ai_changed = (new_key or forget_key
+                      or any(values[k] != before[k] for k in user_settings.AI_KEYS))
         user_settings.apply(values, i18n.get_language())
         prefs.update(settings=user_settings.changes(values))
+        settings.LLM_API_KEY = new_key or api_key_for(provider)
+        if ai_changed:
+            prefs.remove("llm_choice")           # the 🧠 pick was for the old server
+            threading.Thread(target=find_ai, name="fluxus-llm-find", daemon=True).start()
         if values["whisper_model"] != before["whisper_model"] and hasattr(stt, "set_device"):
             stt.set_device(stt.user_choice)       # drops the model; warmup loads the new one
             threading.Thread(target=warmup, daemon=True).start()
@@ -225,6 +275,25 @@ def main() -> None:
         return None
 
     app.settings_values = user_settings.current
+
+    def test_ai(provider: str, url: str, key: str) -> tuple[list[str], str]:
+        """⚙ → Test: (models, "") or ([], error). Runs on a background thread."""
+        p = providers.PROVIDERS.get(provider)
+        if p is None:
+            return [], ""
+        url = (url.strip().rstrip("/") if provider == "custom" else p.base_url)
+        key = key.strip() or api_key_for(provider)
+        if not url:
+            return [], t("ai.no_url")
+        if not key and provider != "custom":
+            return [], t("ai.no_key", provider=p.name)
+        try:
+            return llm_client.list_models(url, key, timeout=10.0, kind=p.kind), ""
+        except llm_client.LLMError as exc:
+            return [], str(exc)
+
+    app.on_ai_test = test_ai
+    app.ai_key_saved = lambda provider: bool((prefs.get("ai_keys") or {}).get(provider))
     app.settings_defaults = lambda: dict(user_settings.DEFAULTS)
     app.on_settings_save = save_settings
 

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from config import settings
-from src.llm import client, guard
+from src.llm import client, guard, providers
 from src.llm.client import LLMError, LLMServer
 from src.i18n import get_language, t
 
@@ -239,6 +239,8 @@ class Polisher:
         self.model: Optional[str] = None
         self.tokens_in = 0
         self.tokens_out = 0
+        # Why a cloud provider gave no server: "no_key", "no_url" or the API's error.
+        self.last_error = ""
 
     # ── Discovery / selection ────────────────────────────────────────────────
 
@@ -251,23 +253,37 @@ class Polisher:
         the user's last choice; otherwise FLUXUS_LLM_MODEL, otherwise the first model.
         `extra` = (name, url) servers known to be running (e.g. LM Studio on the port
         `lms status` reports); they replace a default candidate with the same name."""
-        candidates = list(settings.LLM_LOCAL_CANDIDATES)
-        for name, url in extra or []:
-            candidates = [c for c in candidates if c[0] != name] + [(name, url)]
-        servers = client.discover(candidates, settings.LLM_BASE_URL, settings.LLM_API_KEY)
+        provider = settings.LLM_PROVIDER
+        errors: list[str] = []
+        if provider == "local":
+            candidates = list(settings.LLM_LOCAL_CANDIDATES)
+            for name, url in extra or []:
+                candidates = [c for c in candidates if c[0] != name] + [(name, url)]
+            servers = client.discover(candidates)
+        else:
+            p = providers.PROVIDERS[provider]
+            url = settings.LLM_BASE_URL if provider == "custom" else p.base_url
+            if not url:
+                servers, errors = [], ["no_url"]
+            elif not settings.LLM_API_KEY and provider != "custom":
+                servers, errors = [], ["no_key"]       # custom servers may not need one
+            else:
+                servers = client.discover([], url, settings.LLM_API_KEY, kind=p.kind,
+                                          name=p.name, errors=errors)
         with self._lock:
             self.servers = servers
-            self.server, self.model = self._choose(servers, preferred)
+            self.last_error = errors[0] if errors and not servers else ""
+            self.server, self.model = self._choose(servers, preferred, provider)
 
     @staticmethod
-    def _choose(servers, preferred):
+    def _choose(servers, preferred, provider="local"):
         if not servers:
             return None, None
         if preferred:
             for s in servers:
                 if s.name == preferred[0] and preferred[1] in s.models:
                     return s, preferred[1]
-        wanted = settings.LLM_MODEL or ("gpt-4o-mini" if servers[0].name == "OpenAI" else "")
+        wanted = settings.LLM_MODEL or providers.default_model(provider, servers[0].models)
         if wanted:
             for s in servers:
                 if wanted in s.models:
@@ -321,9 +337,10 @@ class Polisher:
         return "" if answer.lower() in ("ninguna", "ninguno", "none", "") else answer
 
     def warmup(self) -> None:
-        """Tiny request so the server loads the model now, not on the first dictation."""
+        """Tiny request so the server loads the model now, not on the first dictation.
+        Cloud APIs have nothing to load (and would bill the request): skipped."""
         server, model = self.server, self.model
-        if server is None or model is None:
+        if server is None or model is None or not server.is_local:
             return
         try:
             client.chat(server, model, [{"role": "user", "content": "ok"}],

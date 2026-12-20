@@ -196,6 +196,17 @@ def scenario(app):
     win.geometry(f"+{wx}+60")
     win.lift(); yield 0.4
     grab(win, "settings", top=32)          # + its native title bar
+
+    # Its AI page, with fixed sample values (never the user's saved provider or key).
+    app.ai_key_saved = lambda provider: False
+    ai_page = "AI for polishing" if EN else "IA para pulir"
+    win._tabs.set(ai_page); win._show_page(ai_page)
+    win._provider.set("Anthropic (Claude)")
+    win._base_url.delete(0, "end"); win._api_key.delete(0, "end")
+    win._ai_model.set("claude-haiku-5-5")
+    win._render_provider()
+    win.update_idletasks(); yield 0.4
+    grab(win, "settings-ai", top=32)
     win.close(); yield 0.3
 
     # ☰ menu: Windows shows popup menus in a modal loop, so capture it from a thread

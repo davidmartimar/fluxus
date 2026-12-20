@@ -115,6 +115,15 @@ LLM_BASE_URL = os.getenv("FLUXUS_LLM_BASE_URL", "").strip().rstrip("/")
 # Empty = first chat model the server offers (cloud OpenAI: gpt-4o-mini).
 LLM_MODEL = os.getenv("FLUXUS_LLM_MODEL", "").strip()
 LLM_API_KEY = os.getenv("FLUXUS_LLM_API_KEY", "").strip() or OPENAI_API_KEY
+LLM_API_KEY_ENV = LLM_API_KEY                       # .env's, before ⚙ picks a saved one
+LLM_API_KEY_EXPLICIT = bool(os.getenv("FLUXUS_LLM_API_KEY", "").strip())
+# Where AI polishing runs: local (auto-detect) | openai | anthropic | gemini | custom
+# (custom = LLM_BASE_URL). Normally chosen in ⚙ Settings, where the API key is stored
+# encrypted (src/secret_store.py) instead of in .env.
+LLM_PROVIDER = os.getenv("FLUXUS_LLM_PROVIDER", "").strip().lower() or (
+    "custom" if LLM_BASE_URL else "local")
+if LLM_PROVIDER not in ("local", "openai", "anthropic", "gemini", "custom"):
+    LLM_PROVIDER = "local"
 # Give up on the AI (and paste the basic-cleaned text) after this long.
 try:
     LLM_TIMEOUT_SECONDS = max(1.0, float(os.getenv("FLUXUS_LLM_TIMEOUT_SECONDS", "10")))

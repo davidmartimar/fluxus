@@ -153,6 +153,9 @@ class App(ctk.CTk):
         self.settings_values: Optional[Callable[[], dict]] = None
         self.settings_defaults: Optional[Callable[[], dict]] = None
         self.on_settings_save: Optional[Callable[[dict], Optional[str]]] = None
+        # ⚙ AI page: provider, url, key → (models, error); runs off the main thread.
+        self.on_ai_test: Optional[Callable[[str, str, str], tuple[list[str], str]]] = None
+        self.ai_key_saved: Optional[Callable[[str], bool]] = None
         self._settings_window = None
         self._alive = True  # False once destroy() starts; late worker-thread calls become no-ops
         self._calls: "queue.SimpleQueue[Callable[[], None]]" = queue.SimpleQueue()
