@@ -148,6 +148,12 @@ class App(ctk.CTk):
         self._state = _IDLE
         # Push-to-talk: the press currently held ({"source", "t", "started"}) or None.
         self._hold: Optional[dict] = None
+        self._hotkey_handle = None          # keyboard's handle for the global hotkey
+        self.hotkey_paused = False          # True while ⚙ captures a new combination
+        self.settings_values: Optional[Callable[[], dict]] = None
+        self.settings_defaults: Optional[Callable[[], dict]] = None
+        self.on_settings_save: Optional[Callable[[dict], Optional[str]]] = None
+        self._settings_window = None
         self._alive = True  # False once destroy() starts; late worker-thread calls become no-ops
         self._calls: "queue.SimpleQueue[Callable[[], None]]" = queue.SimpleQueue()
         self._status_seq = 0  # bumped on every status change; lets stale resets bail out
@@ -599,11 +605,9 @@ class App(ctk.CTk):
     # ── Hotkey ────────────────────────────────────────────────────────────────
 
     def _bind_hotkey(self) -> None:
-        try:
-            import keyboard  # type: ignore[import]
-            keyboard.add_hotkey(settings.HOTKEY, self._hotkey_pressed)
-        except Exception as exc:
-            print(f"[FLUXUS] Hotkey registration failed: {exc}")
+        error = self.set_hotkey(settings.HOTKEY)
+        if error:
+            print(f"[FLUXUS] Hotkey registration failed: {error}")
         # Space works like the hotkey, but only while FLUXUS has focus (a global
         # Space would stop you typing spaces anywhere else).
         self.bind("<KeyPress-space>", lambda _e: (self._press("space"), "break")[1])
@@ -611,9 +615,30 @@ class App(ctk.CTk):
         # Switching window while holding Space: we'd never see the release.
         self.bind("<FocusOut>", lambda _e: self._release("space"), add="+")
 
+    def set_hotkey(self, combo: str) -> Optional[str]:
+        """Register `combo` as the global hotkey in place of the current one.
+        Returns None, or why it failed (the previous hotkey then stays active)."""
+        try:
+            import keyboard  # type: ignore[import]
+        except Exception as exc:
+            return str(exc)
+        try:
+            handle = keyboard.add_hotkey(combo, self._hotkey_pressed)
+        except Exception as exc:          # unknown key name, etc.
+            return str(exc) or type(exc).__name__
+        if self._hotkey_handle is not None:
+            try:
+                keyboard.remove_hotkey(self._hotkey_handle)
+            except Exception as exc:
+                print(f"[FLUXUS] removing the old hotkey failed: {exc}")
+        self._hotkey_handle = handle
+        return None
+
     def _hotkey_pressed(self) -> None:
         # keyboard callbacks fire on a background thread — schedule on main thread.
         # Key auto-repeat fires this again while held; _press() ignores repeats.
+        if self.hotkey_paused:
+            return
         self._post(lambda: self._press("hotkey"))
 
     # ── Push-to-talk ──────────────────────────────────────────────────────────
@@ -971,6 +996,8 @@ class App(ctk.CTk):
         from src.version import __version__
 
         menu.add_separator()
+        if self.settings_values is not None:
+            menu.add_command(label=t("menu.settings"), command=self.open_settings)
         if self.autostart_state is not None:
             var = tk.BooleanVar(menu, value=bool(self.autostart_state()))
             menu._autostart_var = var          # keep it alive while the menu exists
@@ -988,6 +1015,16 @@ class App(ctk.CTk):
             menu.add_command(label=t("menu.check_updates"), command=self.on_check_updates)
         menu.add_command(label=f"FLUXUS v{__version__}", state="disabled")
         return menu
+
+    def open_settings(self) -> None:
+        """☰ → ⚙ Settings…: one window at a time (main thread)."""
+        if self._settings_window is not None and self._settings_window.winfo_exists():
+            self._settings_window.lift()
+            self._settings_window.focus_force()
+            return
+        from src.ui.settings_window import SettingsWindow
+
+        self._settings_window = SettingsWindow(self, self.settings_values())
 
     def set_language(self, code: str, notify: bool = False) -> None:
         """Switch the UI language live (main thread); Whisper and the AI follow it."""

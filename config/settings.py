@@ -54,6 +54,16 @@ _LANGUAGE_EXPLICIT = "FLUXUS_LANGUAGE" in os.environ
 _PROMPT_EXPLICIT = "FLUXUS_INITIAL_PROMPT" in os.environ
 
 
+def set_dictation_language(choice: str, ui_language: str) -> None:
+    """Dictation language from the ⚙ window: "es" | "en" | "auto", or "" to follow the
+    UI language. The style sample follows it unless FLUXUS_INITIAL_PROMPT is set."""
+    global _LANGUAGE_EXPLICIT, WHISPER_LANGUAGE
+    _LANGUAGE_EXPLICIT = bool(choice)
+    if choice:
+        WHISPER_LANGUAGE = choice
+    apply_language(ui_language)      # also the style sample ("auto" → none)
+
+
 def apply_language(code: str) -> None:
     """Make Whisper's language and punctuation sample follow the UI language."""
     global WHISPER_LANGUAGE, WHISPER_INITIAL_PROMPT

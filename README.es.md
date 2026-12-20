@@ -62,9 +62,25 @@ La grabación se para sola a los 2 minutos (configurable), con una cuenta atrás
 | Fila 🧠 | La IA que pule (detectada sola). Haz clic para elegir otro modelo |
 | **Suave / A fondo** | Nivel de limpieza (ver abajo) |
 | **⚡** | Modo Comando: lo que dices es una orden, no texto |
-| **☰** | Todos los comandos de voz (haz clic en uno para ejecutarlo), editar tus comandos, **🚀 Iniciar con Windows**, **🌐 Idioma / Language**, **🔄 Buscar actualizaciones**, versión |
+| **☰** | Todos los comandos de voz (haz clic en uno para ejecutarlo), editar tus comandos, **⚙ Ajustes…**, **🚀 Iniciar con Windows**, **🌐 Idioma / Language**, **🔄 Buscar actualizaciones**, versión |
 
 Todo lo que eliges (idioma, micrófono, GPU/CPU, interruptores, nivel, modo, posición de la ventana) se recuerda.
+
+### Ajustes
+
+<img src="docs/screenshots/es/settings.png" alt="Ventana de ajustes" width="420">
+
+*☰ → ⚙ Ajustes…* cambia lo que antes había que tocar en el archivo `.env`. No cambia nada hasta que pulsas **Guardar**, y entonces se aplica al momento, sin reiniciar:
+
+- **Atajo para grabar**: pulsa *Cambiar…* y luego la combinación nueva (con Ctrl, Alt o Mayús; F1–F24 valen solas). Mientras la eliges, el atajo actual no empieza a grabar.
+- **Mantener para hablar a partir de**: cuánto tiene que durar una pulsación para contar como "mantener para hablar".
+- **Límite de grabación**: de 30 s a 10 min, o sin límite.
+- **Idioma del dictado**: el mismo que la app (por defecto), español, inglés, o detectarlo solo (más lento).
+- **Modelo de voz**: automático (según GPU/CPU) o un modelo de Whisper concreto. Un modelo que no hayas usado antes se descarga la primera vez.
+- **Vocabulario**: nombres y jerga que Whisper debe reconocer ("FLUXUS, Kubernetes…").
+- **Espera máxima de la IA**: cuánto esperar al pulido antes de pegar el texto con la limpieza básica.
+
+**Valores por defecto** recupera los valores del `.env` (o los de serie).
 
 ### Modo compacto
 
@@ -116,7 +132,7 @@ Por seguridad, FLUXUS solo abre las webs y programas incluidos, dominios, págin
 
 ## Configuración
 
-Los ajustes van en un archivo `.env` junto a `FLUXUS.exe` (copia `.env.example`). Lo que eliges en la ventana se guarda en `%LOCALAPPDATA%\FLUXUS\prefs.json` y tiene prioridad; borra ese archivo para volver a los valores por defecto.
+Casi todo esto se puede cambiar en *☰ → ⚙ Ajustes…*. El resto, y los valores por defecto, van en un archivo `.env` junto a `FLUXUS.exe` (copia `.env.example`). Lo que eliges en la ventana se guarda en `%LOCALAPPDATA%\FLUXUS\prefs.json` y tiene prioridad; borra ese archivo para volver a los valores por defecto.
 
 | Variable | Por defecto | Descripción |
 |---|---|---|

@@ -85,6 +85,9 @@ All tuneable values are in `config/settings.py`, read from environment variables
 Copy `.env.example` to `.env` and fill in API keys — never commit `.env`.
 
 Key settings:
+- The ⚙ window (`src/user_settings.py`) overrides HOTKEY, HOLD_SECONDS, MAX_RECORDING_SECONDS, dictation
+  language, WHISPER_MODEL, WHISPER_HOTWORDS and LLM_TIMEOUT_SECONDS at start-up and live; read these from
+  `settings` at call time, never cache them. Tests restore them (conftest `restore_user_settings`)
 - `FLUXUS_STT_ENGINE`: `local` (default) or `api`
 - `FLUXUS_UI_LANGUAGE`: `es` | `en`; unset = prefs (☰ → 🌐) else Windows' language. `FLUXUS_LANGUAGE` /
   `FLUXUS_INITIAL_PROMPT` follow it unless set (`settings.apply_language`); AI prompts, command vocabulary
@@ -139,6 +142,6 @@ Improvements backlog (not tied to a layer):
 | `feat/autostart-toggle` | ☰ → "🚀 Iniciar con Windows" checkbox (HKCU Run value `FLUXUS`, shared with the installer option; uninstall always removes it; tests use a fake registry) | ✅ #24 |
 | `feat/more-commands` | More built-in voice commands | ⏳ |
 | `feat/update-check` | Start-up check of GitHub's latest release (`src/updates.py`, one request, `FLUXUS_UPDATE_CHECK`), status notice + ☰ "Descargar"/"Buscar actualizaciones"; never downloads/installs; tests block the network | ✅ #26 |
-| `feat/settings-window` | Settings window for what today needs `.env` (hotkey, language, max recording length, hold time…), saved to prefs | ⏳ |
+| `feat/settings-window` | ☰ → ⚙ window (`src/ui/settings_window.py`) for hotkey (captured from Tk key events, global hotkey paused meanwhile), hold time, recording limit, dictation language, Whisper model, vocabulary (Whisper hotwords), AI time limit; `src/user_settings.py` validates/applies live, prefs `settings` holds only changes from the .env defaults (v1.2.0) | ✅ |
 | `feat/custom-vocabulary` | Pass the user's vocabulary (`FLUXUS_HOTWORDS` / a list in settings) to AI polishing so names and jargon aren't "corrected" | ⏳ |
 | `feat/compact-command-toggle` | Compact right-click menu: ⚡ command mode ↔ dictation, ☰ commands, expand | ✅ #21 |

@@ -23,6 +23,7 @@ def main() -> None:
     from src.audio import Recorder, default_input_device, list_input_devices
     from src.stt import create_engine
     from src.prefs import Prefs
+    from src import user_settings
     from src.llm import Polisher, clean
     from src.commands import Actions, Outcome, load_user_commands, parse as parse_command
     from src.commands.actions import STARTER_FILE, catalog, search_examples, vocabulary_for_ai
@@ -34,6 +35,8 @@ def main() -> None:
     language = prefs.get("ui_language") or settings.UI_LANGUAGE or i18n.detect_system_language()
     i18n.set_language(language)
     settings.apply_language(i18n.get_language())
+    # Changes saved in the ⚙ window win over .env (before the hotkey is registered).
+    user_settings.apply(user_settings.clean(prefs.get("settings")), i18n.get_language())
 
     app = App()
     # Uses the system default mic until the device list arrives (see find_mics below).
@@ -199,6 +202,31 @@ def main() -> None:
         threading.Thread(target=warmup, daemon=True).start()
 
     app.on_compute_change = change_compute
+
+    def save_settings(values: dict) -> str | None:
+        """⚙ window → Save. Returns None, or the error to show in the window."""
+        values = {**user_settings.current(), **values}
+        values["hotkey"] = values["hotkey"].strip().lower()
+        wrong = user_settings.validate(values)
+        if wrong:
+            return t("settings.err_invalid", field=t(f"settings.{wrong}"))
+        before = user_settings.current()
+        if values["hotkey"] != before["hotkey"]:
+            error = app.set_hotkey(values["hotkey"])
+            if error:
+                return t("settings.err_hotkey", hotkey=values["hotkey"], error=error)
+        user_settings.apply(values, i18n.get_language())
+        prefs.update(settings=user_settings.changes(values))
+        if values["whisper_model"] != before["whisper_model"] and hasattr(stt, "set_device"):
+            stt.set_device(stt.user_choice)       # drops the model; warmup loads the new one
+            threading.Thread(target=warmup, daemon=True).start()
+        else:
+            app.set_status(t("settings.saved"))
+        return None
+
+    app.settings_values = user_settings.current
+    app.settings_defaults = lambda: dict(user_settings.DEFAULTS)
+    app.on_settings_save = save_settings
 
     threading.Thread(target=warmup, daemon=True).start()
 
