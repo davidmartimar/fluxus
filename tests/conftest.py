@@ -24,9 +24,18 @@ class FakeKeyboard(types.ModuleType):
         self.hotkeys: list[str] = []
         self.sent: list[str] = []
         self.held: set[str] = set()
+        self.callbacks: dict = {}
 
     def add_hotkey(self, combo, callback, *a, **kw):
+        if not combo or "unknownkey" in combo:     # what the real library rejects
+            raise ValueError(f"Key {combo!r} is not mapped to any known key.")
         self.hotkeys.append(combo)
+        self.callbacks[combo] = callback
+        return combo                                # the handle
+
+    def remove_hotkey(self, handle):
+        self.hotkeys.remove(handle)
+        self.callbacks.pop(handle, None)
 
     def unhook_all_hotkeys(self):
         self.hotkeys.clear()
@@ -210,3 +219,14 @@ def ui_language(monkeypatch):
     yield use
     i18n._language = "es"
     settings.WHISPER_LANGUAGE, settings.WHISPER_INITIAL_PROMPT = saved
+
+
+@pytest.fixture(autouse=True)
+def restore_user_settings(monkeypatch):
+    """Saving in the ⚙ window changes config.settings: undo it after each test."""
+    from config import settings
+
+    for name in ("HOTKEY", "HOLD_SECONDS", "MAX_RECORDING_SECONDS", "WHISPER_MODEL",
+                 "WHISPER_HOTWORDS", "LLM_TIMEOUT_SECONDS", "_LANGUAGE_EXPLICIT",
+                 "WHISPER_LANGUAGE", "WHISPER_INITIAL_PROMPT"):
+        monkeypatch.setattr(settings, name, getattr(settings, name))

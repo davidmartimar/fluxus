@@ -16,6 +16,7 @@ Keys (all optional):
     full_pos       [x,y] window position in full mode (screen pixels)
     compact_pos    [x,y] window position in compact mode (screen pixels)
     ui_language    str   "es" | "en" (☰ → 🌐)
+    settings       dict  changes made in the ⚙ window (src/user_settings.py)
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from config import settings
 
 _KNOWN_KEYS = {"mic_name", "compute", "auto_paste", "compact", "polish", "polish_level",
                "llm_choice", "command_mode",
-               "full_pos", "compact_pos", "ui_language"}
+               "full_pos", "compact_pos", "ui_language", "settings"}
 
 
 def _valid(key: str, value: Any) -> bool:
@@ -42,6 +43,8 @@ def _valid(key: str, value: Any) -> bool:
         return value in ("suave", "a fondo")
     if key == "ui_language":
         return value in ("es", "en")
+    if key == "settings":
+        return isinstance(value, dict)   # entries are checked by user_settings.clean()
     if key == "llm_choice":
         return (
             isinstance(value, (list, tuple))

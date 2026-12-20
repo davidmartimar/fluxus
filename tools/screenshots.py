@@ -108,11 +108,11 @@ clip_mod.ForegroundTracker = Tracker
 clip_mod.deliver = lambda text, target, auto_paste: clip_mod.Delivery.PASTED
 
 
-def grab(app, name: str, extra: int = 0) -> Path:
+def grab(app, name: str, extra: int = 0, top: int = 0) -> Path:
     app.update()
     x, y = app.winfo_rootx(), app.winfo_rooty()
     w, h = app.winfo_width(), app.winfo_height()
-    box = (x - MARGIN, y - MARGIN, x + w + MARGIN, y + h + MARGIN + extra)
+    box = (x - MARGIN, y - MARGIN - top, x + w + MARGIN, y + h + MARGIN + extra)
     path = OUT / f"{name}.png"
     ImageGrab.grab(box, all_screens=True).save(path)
     print("saved", path.relative_to(ROOT))
@@ -183,6 +183,20 @@ def scenario(app):
         p.unlink()
     print(f"saved docs/screenshots/{LANG}/compact.png")
     app.set_command_mode(False); app.set_compact(False); yield 0.4
+
+    # ⚙ Settings window, with a sample vocabulary.
+    app.open_settings(); yield 0.6
+    win = app._settings_window
+    win.attributes("-alpha", 1.0)
+    win._hotwords.insert(0, "FLUXUS, Kubernetes")
+    # Well clear of FLUXUS (its edge would show in the margin) and of the taskbar.
+    win.update_idletasks()
+    w, ax = win.winfo_width(), app.winfo_rootx()
+    wx = ax - w - 100 if ax - w - 100 >= 0 else ax + app.winfo_width() + 100
+    win.geometry(f"+{wx}+60")
+    win.lift(); yield 0.4
+    grab(win, "settings", top=32)          # + its native title bar
+    win.close(); yield 0.3
 
     # ☰ menu: Windows shows popup menus in a modal loop, so capture it from a thread
     # and then close it with Escape sent to *our* menu window only.

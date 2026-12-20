@@ -62,9 +62,25 @@ Recording stops by itself after 2 minutes (configurable), with a countdown durin
 | 🧠 row | The AI used for polishing (auto-detected). Click to pick another model |
 | **Light / Deep** | Cleanup level (see below) |
 | **⚡** | Command mode: what you say is an order, not text |
-| **☰** | Every voice command (click one to run it), edit your commands, **🚀 Start with Windows**, **🌐 Idioma / Language**, **🔄 Check for updates**, version |
+| **☰** | Every voice command (click one to run it), edit your commands, **⚙ Settings…**, **🚀 Start with Windows**, **🌐 Idioma / Language**, **🔄 Check for updates**, version |
 
 Everything you choose (language, mic, GPU/CPU, switches, level, mode, window position) is remembered.
+
+### Settings
+
+<img src="docs/screenshots/en/settings.png" alt="Settings window" width="420">
+
+*☰ → ⚙ Settings…* changes what used to need the `.env` file. Nothing changes until you press **Save**, and then it applies straight away, with no restart:
+
+- **Recording hotkey**: click *Change…* and press the new combination (with Ctrl, Alt or Shift; F1–F24 also work alone). While you choose it, the current hotkey doesn't start a recording.
+- **Hold to talk after**: how long a press must last to count as push-to-talk.
+- **Recording limit**: 30 s to 10 min, or no limit.
+- **Dictation language**: the same as the app (default), Spanish, English, or detect it (slower).
+- **Speech model**: automatic (by GPU/CPU) or a specific Whisper model. A model you haven't used before is downloaded the first time.
+- **Vocabulary**: names and jargon Whisper should recognise ("FLUXUS, Kubernetes…").
+- **AI time limit**: how long to wait for polishing before pasting the basic-cleaned text.
+
+**Defaults** puts back the values from `.env` (or the built-in ones).
 
 ### Compact mode
 
@@ -116,7 +132,7 @@ For safety, FLUXUS only ever opens built-in sites and apps, domains, search page
 
 ## Configuration
 
-Settings live in a `.env` file next to `FLUXUS.exe` (copy `.env.example`). Choices made in the window are saved to `%LOCALAPPDATA%\FLUXUS\prefs.json` and take precedence; delete that file to go back to the defaults.
+Most of this can be changed in *☰ → ⚙ Settings…*. The rest, and the defaults, live in a `.env` file next to `FLUXUS.exe` (copy `.env.example`). Choices made in the window are saved to `%LOCALAPPDATA%\FLUXUS\prefs.json` and take precedence; delete that file to go back to the defaults.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -206,7 +222,7 @@ packaging/   ← PyInstaller build + Inno Setup installer
 tools/       ← screenshot generator for this README
 ```
 
-Planned: a settings window, your own vocabulary for the AI, more commands, OpenAI Whisper API as an alternative speech engine. See the roadmap in [`CLAUDE.md`](CLAUDE.md).
+Planned: your own vocabulary for the AI polishing, more commands, OpenAI Whisper API as an alternative speech engine. See the roadmap in [`CLAUDE.md`](CLAUDE.md).
 
 ---
 
